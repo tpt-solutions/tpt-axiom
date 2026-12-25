@@ -41,7 +41,7 @@ repository = "https://github.com/tpt-solutions/tpt-axiom"
 homepage = "https://github.com/tpt-solutions/tpt-axiom"
 documentation = "https://docs.rs/tpt-axiom"
 keywords = ["probability", "statistics", "zero-knowledge", "zk", "rust"]
-categories = ["mathematics", "cryptography", "science", "compiler-plugins"]
+categories = ["mathematics", "cryptography", "science", "compilers"]
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

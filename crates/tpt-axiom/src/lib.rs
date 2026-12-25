@@ -1,7 +1,7 @@
 //! The README doubles as the crate documentation: what you read on docs.rs
 //! is what a newcomer reads in the repository, and every runnable snippet in
 //! it is a doctest that fails CI if it drifts from the API.
-#![doc = include_str!("../../../README.md")]
+#![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
