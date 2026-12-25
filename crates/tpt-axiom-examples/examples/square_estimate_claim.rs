@@ -2,7 +2,7 @@
 //! second-order delta-method transform `y = x²` of a secret estimate, and that
 //! it clears a public threshold — without revealing the input estimate.
 //!
-//! The transform is [`Fuzzy::powi`]`(2)`: for a secret `(m, v)` the output is
+//! The transform is [`Fuzzy::powi`] with exponent `2`: for a secret `(m, v)` the output is
 //!
 //! ```text
 //! mean     = m² + v          (second-order: f''·v/2 with f'' = 2)
@@ -73,9 +73,9 @@ fn prove_squared_estimate(
     assert!(mean_err + 1000 >= 0);
     assert!(1000 - mean_err >= 0);
     // reported_variance · 10⁶ ≈ 4·mean²·var, within ±10⁶.
-    let var_err = reported_variance * 1000000 - 4 * sq * var;
-    assert!(var_err + 1000000 >= 0);
-    assert!(1000000 - var_err >= 0);
+    let var_err = reported_variance * 1_000_000 - 4 * sq * var;
+    assert!(var_err + 1_000_000 >= 0);
+    assert!(1_000_000 - var_err >= 0);
     assert!(reported_mean >= threshold);
 }
 
@@ -107,11 +107,7 @@ fn main() {
     let secret_mean = (mean * SCALE).round() as i64;
     let secret_var = (sigma * sigma * SCALE * SCALE).round() as i64;
     let secrets = [secret_mean, secret_var];
-    let publics = [
-        reported_mean,
-        reported_variance,
-        (threshold * SCALE) as i64,
-    ];
+    let publics = [reported_mean, reported_variance, (threshold * SCALE) as i64];
 
     let backend = Halo2Backend;
     let ir = ProveSquaredEstimate.build();

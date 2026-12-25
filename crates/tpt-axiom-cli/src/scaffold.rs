@@ -183,14 +183,8 @@ fn template_files(root: &Path, name: &str) -> Result<Vec<PlannedFile>, String> {
     Ok(out)
 }
 
-fn walk(
-    root: &Path,
-    dir: &Path,
-    name: &str,
-    out: &mut Vec<PlannedFile>,
-) -> Result<(), String> {
-    let entries =
-        fs::read_dir(dir).map_err(|e| format!("cannot read `{}`: {e}", dir.display()))?;
+fn walk(root: &Path, dir: &Path, name: &str, out: &mut Vec<PlannedFile>) -> Result<(), String> {
+    let entries = fs::read_dir(dir).map_err(|e| format!("cannot read `{}`: {e}", dir.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("cannot read `{}`: {e}", dir.display()))?;
         let path = entry.path();
@@ -237,7 +231,9 @@ fn render_path(relative: &Path, name: &str) -> String {
             let filled = fill(&part, name);
             // Only the final component can be a `.liquid` file.
             if i + 1 == relative.components().count() {
-                filled.strip_suffix(".liquid").map_or(filled.clone(), str::to_owned)
+                filled
+                    .strip_suffix(".liquid")
+                    .map_or(filled.clone(), str::to_owned)
             } else {
                 filled
             }
@@ -282,7 +278,10 @@ pub fn create(
 ) -> Result<Vec<String>, String> {
     if dest.exists() {
         if !dest.is_dir() {
-            return Err(format!("`{}` exists and is not a directory", dest.display()));
+            return Err(format!(
+                "`{}` exists and is not a directory",
+                dest.display()
+            ));
         }
         let occupied = fs::read_dir(dest)
             .map_err(|e| format!("cannot read `{}`: {e}", dest.display()))?
@@ -298,7 +297,10 @@ pub fn create(
     let files = plan(dest, template, tpt_axiom_path)?;
     let mut written = Vec::with_capacity(files.len());
     for file in files {
-        let target: PathBuf = file.path.split('/').fold(dest.to_path_buf(), |p, part| p.join(part));
+        let target: PathBuf = file
+            .path
+            .split('/')
+            .fold(dest.to_path_buf(), |p, part| p.join(part));
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("cannot create `{}`: {e}", parent.display()))?;
@@ -329,7 +331,10 @@ mod tests {
         assert_eq!(project_name(Path::new("a/my-app")).unwrap(), "my-app");
         assert!(project_name(Path::new("a/1app")).is_err());
         assert!(project_name(Path::new("a/has space")).is_err());
-        assert!(project_name(Path::new("a/..")).is_err(), "no usable file name");
+        assert!(
+            project_name(Path::new("a/..")).is_err(),
+            "no usable file name"
+        );
     }
 
     #[test]
@@ -357,7 +362,10 @@ mod tests {
             fs::read_to_string(out.join("Cargo.toml")).unwrap(),
             "name = \"my-app\""
         );
-        assert_eq!(fs::read_to_string(out.join("src/my_app.rs")).unwrap(), "// my_app");
+        assert_eq!(
+            fs::read_to_string(out.join("src/my_app.rs")).unwrap(),
+            "// my_app"
+        );
         assert!(!out.join(".git").exists());
         fs::remove_dir_all(&dir).unwrap();
         fs::remove_dir_all(&out).unwrap();
@@ -376,8 +384,12 @@ mod tests {
 
     #[test]
     fn missing_template_is_an_error() {
-        let err = plan(Path::new("x/y"), Some(Path::new("definitely/not/here")), None)
-            .unwrap_err();
+        let err = plan(
+            Path::new("x/y"),
+            Some(Path::new("definitely/not/here")),
+            None,
+        )
+        .unwrap_err();
         assert!(err.contains("not a directory"), "{err}");
     }
 }

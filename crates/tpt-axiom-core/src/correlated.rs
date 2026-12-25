@@ -432,10 +432,11 @@ impl Correlated {
     }
 }
 
-/// Builder for an N-variable [`Correlated`]: add the estimates in order
-/// (estimate `i` is the `i`-th call to [`Self::estimate`]), then the
-/// pairwise correlations by index. Everything is validated once, in
-/// [`Self::build`].
+/// Builder for an N-variable [`Correlated`].
+///
+/// Add the estimates in order (estimate `i` is the `i`-th call to
+/// [`Self::estimate`]), then the pairwise correlations by index. Everything
+/// is validated once, in [`Self::build`].
 ///
 /// ```
 /// use tpt_axiom_core::CorrelatedBuilder;
@@ -682,10 +683,7 @@ mod tests {
         let a = vec![vec![1.0, 1.0], vec![0.0, 1.0]];
         let lin = c.linear_map(&a).unwrap();
         let nonlin = c
-            .nonlinear_map(
-                |x| vec![x[0] + x[1], x[1]],
-                |_| a.clone(),
-            )
+            .nonlinear_map(|x| vec![x[0] + x[1], x[1]], |_| a.clone())
             .unwrap();
         assert_eq!(lin.means(), nonlin.means());
         for (r1, r2) in lin.covariance().iter().zip(nonlin.covariance()) {
@@ -723,7 +721,9 @@ mod tests {
     fn second_order_mean_correction_beats_first_order_for_exp() {
         // E[e^X] for X ~ N(0, 1) is e^{1/2} ≈ 1.6487 exactly.
         let c = Correlated::independent(&[0.0], &[1.0]).unwrap();
-        let first = c.delta_scalar(|x| x[0].exp(), |x| vec![x[0].exp()]).unwrap();
+        let first = c
+            .delta_scalar(|x| x[0].exp(), |x| vec![x[0].exp()])
+            .unwrap();
         let second = c
             .delta_scalar_second_order(
                 |x| x[0].exp(),
@@ -733,7 +733,11 @@ mod tests {
             .unwrap();
         let exact = 0.5_f64.exp();
         assert!((second.mean() - exact).abs() < (first.mean() - exact).abs());
-        assert!(close(second.mean(), 1.5, 1e-12), "1 + v/2 = 1.5, got {}", second.mean());
+        assert!(
+            close(second.mean(), 1.5, 1e-12),
+            "1 + v/2 = 1.5, got {}",
+            second.mean()
+        );
         // Variance stays first-order: (f')² v = 1.
         assert!(close(second.variance(), 1.0, 1e-12));
     }
@@ -741,11 +745,7 @@ mod tests {
     #[test]
     fn second_order_hessian_shape_is_checked() {
         let c = Correlated::independent(&[0.0, 0.0], &[1.0, 1.0]).unwrap();
-        let bad = c.delta_scalar_second_order(
-            |_| 0.0,
-            |_| vec![0.0, 0.0],
-            |_| vec![vec![0.0]],
-        );
+        let bad = c.delta_scalar_second_order(|_| 0.0, |_| vec![0.0, 0.0], |_| vec![vec![0.0]]);
         assert_eq!(
             bad.unwrap_err(),
             CorrelationError::DimensionMismatch {
@@ -755,7 +755,8 @@ mod tests {
         );
         assert!(c.delta_scalar(|_| 0.0, |_| vec![f64::NAN, 0.0]).is_err());
         assert!(
-            c.nonlinear_map(|x| vec![x[0]], |_| vec![vec![1.0]]).is_err(),
+            c.nonlinear_map(|x| vec![x[0]], |_| vec![vec![1.0]])
+                .is_err(),
             "jacobian width must match the state"
         );
     }
@@ -781,7 +782,11 @@ mod tests {
 
     #[test]
     fn builder_rejects_each_malformed_input() {
-        let base = || CorrelatedBuilder::new().estimate(0.0, 1.0).estimate(0.0, 1.0);
+        let base = || {
+            CorrelatedBuilder::new()
+                .estimate(0.0, 1.0)
+                .estimate(0.0, 1.0)
+        };
         assert_eq!(
             base().correlate(0, 5, 0.1).build().unwrap_err(),
             CorrelationError::IndexOutOfRange { index: 5, len: 2 }
@@ -791,7 +796,11 @@ mod tests {
             CorrelationError::SelfCorrelation(1)
         );
         assert_eq!(
-            base().correlate(0, 1, 0.1).correlate(1, 0, 0.2).build().unwrap_err(),
+            base()
+                .correlate(0, 1, 0.1)
+                .correlate(1, 0, 0.2)
+                .build()
+                .unwrap_err(),
             CorrelationError::DuplicateCorrelation { i: 0, j: 1 }
         );
         assert_eq!(
@@ -827,7 +836,10 @@ mod tests {
             .correlate(0, 2, -0.9)
             .build()
             .unwrap_err();
-        assert!(matches!(err, CorrelationError::NotPositiveSemidefinite { .. }), "{err}");
+        assert!(
+            matches!(err, CorrelationError::NotPositiveSemidefinite { .. }),
+            "{err}"
+        );
     }
 
     #[test]

@@ -16,7 +16,9 @@
 //! Independence is assumed throughout. For correlated inputs use
 //! [`crate::Correlated`].
 
-use crate::families::{Binomial, ContinuousDistribution, DiscreteDistribution, DomainError, Gamma, Normal, Poisson};
+use crate::families::{
+    Binomial, ContinuousDistribution, DiscreteDistribution, DomainError, Gamma, Normal, Poisson,
+};
 
 /// Exact mean and variance of `X + Y` for independent `X`, `Y` of any
 /// families: `(μₓ + μᵧ, vₓ + vᵧ)`.
@@ -108,7 +110,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::float_cmp)]
+    #![allow(clippy::float_cmp, clippy::many_single_char_names)] // closed-form vs quadrature checks
     use super::*;
     use crate::Fuzzy;
 
@@ -164,7 +166,8 @@ mod tests {
         let a = Normal::new(0.3, 1e-6).unwrap();
         let b = Normal::new(0.2, 1e-6).unwrap();
         let (_, v) = product_moments_normal(&a, &b);
-        let expanded = (0.3_f64.powi(2) + 1e-6) * (0.2_f64.powi(2) + 1e-6) - 0.3_f64.powi(2) * 0.2_f64.powi(2);
+        let expanded =
+            (0.3_f64.powi(2) + 1e-6) * (0.2_f64.powi(2) + 1e-6) - 0.3_f64.powi(2) * 0.2_f64.powi(2);
         assert!(close(v, expanded, 1e-15), "{v} vs {expanded}");
     }
 
@@ -185,10 +188,7 @@ mod tests {
         let s = sum_poisson(&a, &b).unwrap();
         assert_eq!(s.rate(), 4.0);
         for k in 0..12 {
-            assert!(
-                close(convolve_pmf(&a, &b, k), s.pmf(k), 1e-12),
-                "k = {k}"
-            );
+            assert!(close(convolve_pmf(&a, &b, k), s.pmf(k), 1e-12), "k = {k}");
         }
     }
 
@@ -199,10 +199,7 @@ mod tests {
         let s = sum_binomial(&a, &b).unwrap();
         assert_eq!(s.n(), 7);
         for k in 0..=7 {
-            assert!(
-                close(convolve_pmf(&a, &b, k), s.pmf(k), 1e-12),
-                "k = {k}"
-            );
+            assert!(close(convolve_pmf(&a, &b, k), s.pmf(k), 1e-12), "k = {k}");
         }
         assert!(sum_binomial(&a, &Binomial::new(4, 0.5).unwrap()).is_err());
     }

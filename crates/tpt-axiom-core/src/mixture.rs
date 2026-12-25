@@ -60,10 +60,7 @@ impl<D: ContinuousDistribution> Mixture<D> {
                 reason: "weights must sum to a finite value",
             });
         }
-        let (weights, components) = parts
-            .into_iter()
-            .map(|(w, c)| (w / total, c))
-            .unzip();
+        let (weights, components) = parts.into_iter().map(|(w, c)| (w / total, c)).unzip();
         Ok(Self {
             weights,
             components,
@@ -139,13 +136,13 @@ impl<D: ContinuousDistribution> ContinuousDistribution for Mixture<D> {
         // If x is below every component's p-quantile, each component CDF is
         // below p, so the mixture CDF is too — and symmetrically above. The
         // mixture quantile therefore lies in [min qᵢ(p), max qᵢ(p)].
-        let (lo, hi) = self.components.iter().fold(
-            (f64::INFINITY, f64::NEG_INFINITY),
-            |(lo, hi), c| {
-                let q = c.quantile(p);
-                (lo.min(q), hi.max(q))
-            },
-        );
+        let (lo, hi) =
+            self.components
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
+                    let q = c.quantile(p);
+                    (lo.min(q), hi.max(q))
+                });
         if lo >= hi {
             return lo;
         }
@@ -213,6 +210,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::many_single_char_names)] // m, h, k, x, w: quadrature loop
     fn pdf_integrates_to_one() {
         let m = two_humps();
         let (lo, hi, n) = (-10.0, 14.0, 20_000);
@@ -220,11 +218,7 @@ mod tests {
         let total: f64 = (0..=n)
             .map(|k| {
                 let x = lo + h * f64::from(k);
-                let w = if k == 0 || k == n {
-                    0.5
-                } else {
-                    1.0
-                };
+                let w = if k == 0 || k == n { 0.5 } else { 1.0 };
                 w * m.pdf(x)
             })
             .sum::<f64>()

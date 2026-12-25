@@ -118,9 +118,9 @@ fn prove_squared_estimate(
     assert!(mean_err + 1000 >= 0);
     assert!(1000 - mean_err >= 0);
     // reported_variance · 10⁶ ≈ 4·mean²·var, within ±10⁶ (one unit of the variance).
-    let var_err = reported_variance * 1000000 - 4 * sq * var;
-    assert!(var_err + 1000000 >= 0);
-    assert!(1000000 - var_err >= 0);
+    let var_err = reported_variance * 1_000_000 - 4 * sq * var;
+    assert!(var_err + 1_000_000 >= 0);
+    assert!(1_000_000 - var_err >= 0);
     assert!(reported_mean >= threshold);
 }
 

@@ -251,8 +251,14 @@ fn a_missing_proof_file_is_a_failure_not_a_verdict() {
 #[test]
 fn explain_describes_every_constraint() {
     assert_eq!(run(&["explain", "cli_transfer"]), Outcome::Success);
-    assert_eq!(run(&["explain", "cli_transfer", "--json"]), Outcome::Success);
-    assert!(matches!(run(&["explain", "cli_transfr"]), Outcome::Usage(_)));
+    assert_eq!(
+        run(&["explain", "cli_transfer", "--json"]),
+        Outcome::Success
+    );
+    assert!(matches!(
+        run(&["explain", "cli_transfr"]),
+        Outcome::Usage(_)
+    ));
 }
 
 #[test]
@@ -301,7 +307,10 @@ fn new_renders_the_repository_template() {
     );
     let cargo = std::fs::read_to_string(dest.join("Cargo.toml")).expect("Cargo.toml");
     assert!(cargo.contains("name = \"demo-app\""), "{cargo}");
-    assert!(!dest.join("Cargo.toml.liquid").exists(), ".liquid is dropped");
+    assert!(
+        !dest.join("Cargo.toml.liquid").exists(),
+        ".liquid is dropped"
+    );
     let readme = std::fs::read_to_string(dest.join("README.md")).expect("README.md");
     assert!(readme.starts_with("# demo-app"), "{readme}");
 }

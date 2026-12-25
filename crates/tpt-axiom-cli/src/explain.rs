@@ -45,10 +45,7 @@ fn constraint_parts(ir: &ConstraintSystem, constraint: &Constraint) -> (String, 
             format!("{} = {}", expr_text(ir, *l), expr_text(ir, *r)),
             "equal",
         ),
-        Constraint::NonNegative(e) => (
-            format!("{} >= 0", expr_text(ir, *e)),
-            "non_negative",
-        ),
+        Constraint::NonNegative(e) => (format!("{} >= 0", expr_text(ir, *e)), "non_negative"),
     }
 }
 

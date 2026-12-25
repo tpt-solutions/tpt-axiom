@@ -51,7 +51,6 @@ pub use crate::families::{
     Beta, Binomial, ContinuousDistribution, DiscreteDistribution, DomainError, Gamma, LogNormal,
     Normal, Poisson, StudentT, Uniform, kl_gaussian, kl_numeric,
 };
-pub use crate::mixture::{GaussianMixture, Mixture};
 pub use crate::fuzzy::{FuseError, Fuzzy};
 pub use crate::intelligence::{
     AbstentionReason, Bernoulli, Categorical, CategoricalError, Confidence, Decision,
@@ -59,6 +58,7 @@ pub use crate::intelligence::{
     InvalidProbability, Probability, Provenance, Reproducibility, Score, Uncertain, Validate,
     ValidationError, classify_by_confidence,
 };
+pub use crate::mixture::{GaussianMixture, Mixture};
 
 /// Statistical helpers available without importing sub-modules.
 pub mod stats {

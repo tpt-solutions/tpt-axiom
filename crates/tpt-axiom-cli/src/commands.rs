@@ -24,9 +24,9 @@ use tpt_axiom_zk::ZkBackend;
 use tpt_axiom_zk::registry;
 
 use crate::VERSION;
-use crate::{explain, scaffold};
 #[cfg(feature = "halo2")]
 use crate::inputs::WitnessFile;
+use crate::{explain, scaffold};
 
 /// `cargo axiom` — the tpt-axiom build-time and operational driver.
 #[derive(Debug, Parser)]
@@ -200,7 +200,7 @@ pub enum ShellArg {
     Elvish,
     /// Fish.
     Fish,
-    /// PowerShell.
+    /// `PowerShell`.
     PowerShell,
     /// Zsh.
     Zsh,
@@ -357,6 +357,7 @@ fn completions(shell: ShellArg) -> Outcome {
 /// Per-phase timings in milliseconds.
 #[cfg(feature = "halo2")]
 #[derive(Debug, Clone, Copy)]
+#[allow(clippy::struct_field_names)] // `_ms` suffix marks units; kept for clarity
 struct PhaseStats {
     min_ms: f64,
     median_ms: f64,
@@ -387,6 +388,7 @@ fn phase_stats(samples: &mut [Duration]) -> PhaseStats {
 /// rejected if the honest proof does not verify — a timing for a proof that
 /// fails is not a timing of anything useful.
 #[cfg(feature = "halo2")]
+#[allow(clippy::too_many_lines)] // one linear pass over the four proof phases; splitting obscures it
 fn bench(name: &str, input: &str, iterations: u32, params: ParamArgs, json: bool) -> Outcome {
     if iterations == 0 {
         return Outcome::Usage("`--iterations` must be at least 1".to_owned());

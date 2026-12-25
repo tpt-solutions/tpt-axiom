@@ -792,7 +792,7 @@ where
 
 /// Bisection inversion of `f` toward `target` on `[lo, hi]`, assuming `f` is
 /// non-decreasing, to ~1e-12 relative.
-pub(crate) fn bisect(mut f: impl FnMut(f64) -> f64, target: f64, lo: f64, hi: f64) -> f64 {
+pub fn bisect(mut f: impl FnMut(f64) -> f64, target: f64, lo: f64, hi: f64) -> f64 {
     let mut lo = lo;
     let mut hi = hi;
     for _ in 0..200 {
