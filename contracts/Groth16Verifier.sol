@@ -15,8 +15,7 @@ pragma solidity >=0.8.20;
 /// interface is bytes-based.
 ///
 /// Security note: Groth16 has a per-circuit trusted setup. This contract is
-/// only as trustworthy as the ceremony behind the hardcoded verifying key —
-/// see the repository's SECURITY.md.
+/// only as trustworthy as the ceremony behind the hardcoded verifying key.
 contract Groth16Verifier {
     // BLS12-381 base field modulus (381 bits) as three 128-bit chunks.
     uint256 constant CHUNK0 = 0x1eabfffeb153ffffb9feffffffffaaab;
