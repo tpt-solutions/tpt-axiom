@@ -31,6 +31,11 @@ Runnable examples for `tpt-axiom`, organized under each crate's own
   — verifiable sensor fusion: publish only the fused estimate and prove it
   is the minimum-variance combination of two secret readings (fixed-point
   `Fuzzy::fuse` as ZK constraints; three forgery paths rejected).
+- [`square_estimate_claim`](../crates/tpt-axiom-examples/examples/square_estimate_claim.rs)
+  — a verifiable nonlinear claim: publish the second-order delta-method
+  transform `Fuzzy::powi(2)` of a secret estimate, with the mean and variance
+  restated multiplicatively (no division or nonlinear gadget); three forgery
+  paths rejected.
 - [`ml_decision_abstention`](../crates/tpt-axiom-examples/examples/ml_decision_abstention.rs)
   — an ML classifier whose low-confidence outputs abstain with a reason
   instead of guessing: logits → normalized distribution → explicit

@@ -93,6 +93,37 @@ fn prove_fused_estimate(
     assert!(reported_mean >= threshold);
 }
 
+#[zk_provable(backend = "halo2")]
+/// Verifiable nonlinear claim: the published `(reported_mean, reported_variance)`
+/// is the second-order delta-method transform `y = x²` of a secret estimate
+/// `(mean, var)`, within a ±1-unit rounding window, and clears `threshold`.
+///
+/// Mean in milli-units (`S = 10³`), variance in micro-units² (`S²`). The
+/// transform is `Fuzzy::powi(2)`: mean `x² + v`, variance `4x²v`, which in
+/// fixed point is `reported_mean·S ≈ mean² + var` and
+/// `reported_variance·S² ≈ 4·mean²·var` — multiplicative restatements, so no
+/// division or nonlinear gadget is needed.
+#[allow(clippy::missing_const_for_fn)] // kept fn shape is fixed by the macro
+fn prove_squared_estimate(
+    #[secret] mean: i64,
+    #[secret] var: i64,
+    #[public] reported_mean: i64,
+    #[public] reported_variance: i64,
+    #[public] threshold: i64,
+) {
+    assert!(var >= 0);
+    let sq = mean * mean;
+    // reported_mean · 10³ ≈ mean² + var, within ±10³ (one unit of the mean).
+    let mean_err = reported_mean * 1000 - (sq + var);
+    assert!(mean_err + 1000 >= 0);
+    assert!(1000 - mean_err >= 0);
+    // reported_variance · 10⁶ ≈ 4·mean²·var, within ±10⁶ (one unit of the variance).
+    let var_err = reported_variance * 1000000 - 4 * sq * var;
+    assert!(var_err + 1000000 >= 0);
+    assert!(1000000 - var_err >= 0);
+    assert!(reported_mean >= threshold);
+}
+
 #[allow(clippy::missing_const_for_fn)] // trivial test helper
 fn compiled(ir: &ConstraintSystem) -> Halo2Circuit {
     Halo2Circuit::compile(ir, 64, 0)
@@ -501,6 +532,61 @@ fn verifiable_fusion_claim_rejects_forgery() {
         backend.prove(&circuit, &pk, &publics, &zeroed),
         Err(Halo2Error::Witness(WitnessError::Violated { index: 0 }))
     ));
+}
+
+#[test]
+fn verifiable_squared_claim_accepts_the_honest_transform() {
+    // Secret estimate A = 10.500 ± 0.200 (mean 10.5, variance 0.04).
+    // Fuzzy::powi(2): mean 110.25 + 0.04 = 110.29, variance 4·110.25·0.04 = 17.64.
+    let secrets = [10_500_i64, 40_000_i64];
+    let publics = [110_290_i64, 17_640_000_i64, 100_000_i64];
+    let backend = Halo2Backend;
+    let ir = ProveSquaredEstimate.build();
+    let circuit = backend.compile(&ir).expect("compile");
+    let (pk, vk) = backend.generate_keys(&ir, &[]).expect("keys");
+    let proof = backend
+        .prove(&circuit, &pk, &publics, &secrets)
+        .expect("prove");
+    assert!(
+        backend.verify(&vk, &publics, &proof).expect("verify"),
+        "the honest squared-estimate claim must verify"
+    );
+}
+
+#[test]
+fn verifiable_squared_claim_rejects_forgery() {
+    let secrets = [10_500_i64, 40_000_i64];
+    let publics = [110_290_i64, 17_640_000_i64, 100_000_i64];
+    let backend = Halo2Backend;
+    let ir = ProveSquaredEstimate.build();
+    let circuit = backend.compile(&ir).expect("compile");
+    let (pk, _vk) = backend.generate_keys(&ir, &[]).expect("keys");
+
+    // Mean off by 5 units (0.005), far outside the ±1-unit window.
+    let mut forged = publics;
+    forged[0] += 5;
+    assert!(matches!(
+        backend.prove(&circuit, &pk, &forged, &secrets),
+        Err(Halo2Error::Witness(WitnessError::Violated { .. }))
+    ));
+    // Variance off by 3 micro-units²: the transform is not what was published.
+    let mut var_off = publics;
+    var_off[1] += 3;
+    assert!(matches!(
+        backend.prove(&circuit, &pk, &var_off, &secrets),
+        Err(Halo2Error::Witness(WitnessError::Violated { .. }))
+    ));
+    // Consistent-looking claim below the policy threshold.
+    let mut low = publics;
+    low[2] = 120_000;
+    assert!(backend.prove(&circuit, &pk, &low, &secrets).is_err());
+    // The nonlinear transform of a *different* secret does not verify either:
+    // squaring 10.6 instead of 10.5 is outside the window.
+    let other = [10_600_i64, 40_000_i64];
+    assert!(backend.prove(&circuit, &pk, &publics, &other).is_err());
+    // A negative variance is not an estimate.
+    let negative = [10_500_i64, -1_i64];
+    assert!(backend.prove(&circuit, &pk, &publics, &negative).is_err());
 }
 
 #[test]

@@ -3,7 +3,7 @@
 //! for the separate verifier binary (`balance_transfer_verify.rs`).
 //!
 //! ```text
-//! cargo run -p tpt-axiom-backend-halo2 --example balance_transfer_prove -- <out-dir>
+//! cargo run -p tpt-axiom-examples --example balance_transfer_prove -- <out-dir>
 //! ```
 
 use std::path::PathBuf;

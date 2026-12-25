@@ -73,6 +73,7 @@ jobs:
       - run: cargo run -p tpt-axiom-examples --example custom_backend
       - run: cargo run -p tpt-axiom-examples --example age_proof
       - run: cargo run -p tpt-axiom-examples --example sensor_fusion_claim
+      - run: cargo run -p tpt-axiom-examples --example square_estimate_claim
       - run: cargo run -p tpt-axiom-examples --example credit_score_gate
       - run: cargo run -p tpt-axiom-examples --example proof_service
       - run: cargo run -p tpt-axiom-examples --example backend_comparison

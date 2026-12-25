@@ -6,7 +6,7 @@
 //! shipped proof bytes against the shipped public inputs.
 //!
 //! ```text
-//! cargo run -p tpt-axiom-backend-halo2 --example balance_transfer_verify -- <out-dir>
+//! cargo run -p tpt-axiom-examples --example balance_transfer_verify -- <out-dir>
 //! ```
 
 use std::path::{Path, PathBuf};
