@@ -158,8 +158,7 @@ verdict-for-verdict, like the shipping two.
 
 The security-relevant guarantees and their current limits (trusted-setup
 status, key provenance being out of scope, the not-yet-audited status) are
-owned by [SECURITY.md](SECURITY.md); that document, not this one, is the
-authoritative statement. Architecturally, the trust boundary is the
+stated here and in the per-crate READMEs. Architecturally, the trust boundary is the
 `ZkBackend::verify` call: everything upstream of it (probabilistic types,
 IR construction, witness preparation) is untrusted computation, and the
 verifier consumes only the verifying key, the public inputs, and the proof.

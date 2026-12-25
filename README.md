@@ -31,7 +31,7 @@ License: dual **MIT OR Apache-2.0**. Author: **TPT Solutions**.
 
 **This crate has not been independently audited.** The zero-knowledge
 implementations are new, the trusted-setup story for the arkworks (Groth16)
-backend is development-grade (see [SECURITY.md](SECURITY.md)), and the
+backend is development-grade, and the
 probabilistic arithmetic assumes independent inputs. Treat the numbers this
 crate produces as engineering-grade, not life-safety-grade.
 
@@ -269,8 +269,7 @@ produces the smallest verifiable objects with canonical key serialization
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and the security policy in
-[SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
