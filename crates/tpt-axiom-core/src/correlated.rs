@@ -13,9 +13,14 @@
 //! * a linear map `y = Ax` propagates as `AΣAᵀ`;
 //! * with correlation +1 and equal variances, `x − x` is exactly certain.
 //!
-//! Nonlinear maps stay out of scope: they need Jacobians per transform and
-//! are tracked in `todo.md` (Phase D). Everything here is exact linear
-//! algebra under the Gaussian model.
+//! Linear maps are exact linear algebra under the Gaussian model. Nonlinear
+//! maps use the delta method with a caller-supplied Jacobian
+//! ([`Correlated::nonlinear_map`], [`Correlated::delta_scalar`]) — first
+//! order, like the `Fuzzy` operators, and with an optional Hessian mean
+//! correction ([`Correlated::delta_scalar_second_order`]). Correlated inputs
+//! rule out per-operator rules, which is why the derivatives come from the
+//! caller. For N-variable state, [`CorrelatedBuilder`] assembles the
+//! covariance from estimates and pairwise correlations.
 
 // Without std, the f64 float methods come from num-traits (libm).
 use alloc::vec;
@@ -49,6 +54,24 @@ pub enum CorrelationError {
         /// The index of the failing pivot.
         pivot: usize,
     },
+    /// A builder referred to an estimate index that was never added.
+    IndexOutOfRange {
+        /// The offending index.
+        index: usize,
+        /// The number of estimates added so far.
+        len: usize,
+    },
+    /// A builder correlated an estimate with itself.
+    SelfCorrelation(usize),
+    /// A builder set the same unordered pair of correlations twice.
+    DuplicateCorrelation {
+        /// The smaller index of the pair.
+        i: usize,
+        /// The larger index of the pair.
+        j: usize,
+    },
+    /// A builder correlation was not strictly inside `(-1, 1)` or not finite.
+    InvalidCorrelation(f64),
 }
 
 impl fmt::Display for CorrelationError {
@@ -64,6 +87,16 @@ impl fmt::Display for CorrelationError {
                 f,
                 "covariance matrix is not positive semi-definite (pivot {pivot} ≤ 0)"
             ),
+            Self::IndexOutOfRange { index, len } => {
+                write!(f, "estimate index {index} out of range (have {len})")
+            }
+            Self::SelfCorrelation(i) => write!(f, "estimate {i} cannot be correlated with itself"),
+            Self::DuplicateCorrelation { i, j } => {
+                write!(f, "correlation between {i} and {j} was set twice")
+            }
+            Self::InvalidCorrelation(rho) => {
+                write!(f, "correlation must be finite and in (-1, 1), got {rho}")
+            }
         }
     }
 }
@@ -253,6 +286,132 @@ impl Correlated {
             .iter()
             .map(|row| row.iter().zip(&self.means).map(|(&ai, &mi)| ai * mi).sum())
             .collect();
+        self.push_forward(means, a)
+    }
+}
+
+impl Correlated {
+    /// Delta-method propagation of a nonlinear vector map `y = f(x)`,
+    /// `f: ℝⁿ → ℝᵏ`.
+    ///
+    /// The output mean is `f(m)`; the output covariance is `J Σ Jᵀ`, with
+    /// `J = jacobian(m)` the `k × n` matrix of partial derivatives at the
+    /// mean. First order: exact when `f` is linear, an approximation
+    /// otherwise.
+    ///
+    /// # Errors
+    /// [`CorrelationError::DimensionMismatch`] when `f` or `jacobian` return
+    /// the wrong shape; [`CorrelationError::NotFinite`] for non-finite
+    /// values.
+    pub fn nonlinear_map(
+        &self,
+        f: impl Fn(&[f64]) -> Vec<f64>,
+        jacobian: impl Fn(&[f64]) -> Vec<Vec<f64>>,
+    ) -> Result<Self, CorrelationError> {
+        let means = f(&self.means);
+        let j = jacobian(&self.means);
+        if j.len() != means.len() {
+            return Err(CorrelationError::DimensionMismatch {
+                expected: means.len(),
+                got: j.len(),
+            });
+        }
+        if j.iter().any(|row| row.len() != self.len()) {
+            return Err(CorrelationError::DimensionMismatch {
+                expected: self.len(),
+                got: j.first().map_or(0, Vec::len),
+            });
+        }
+        if means.iter().any(|x| !x.is_finite()) || j.iter().flatten().any(|x| !x.is_finite()) {
+            return Err(CorrelationError::NotFinite);
+        }
+        self.push_forward(means, &j)
+    }
+
+    /// Delta-method propagation of a scalar map `y = f(x)`, `f: ℝⁿ → ℝ`:
+    /// mean `f(m)`, variance `gᵀΣg` with `g = ∇f(m)`.
+    ///
+    /// Unlike a sum of independent `Fuzzy` terms, the cross-covariances in
+    /// `Σ` enter the variance, so `f(x₁, x₂) = x₁ − x₂` with correlated
+    /// inputs gets the correct (possibly zero) variance.
+    ///
+    /// # Errors
+    /// [`CorrelationError::DimensionMismatch`] or
+    /// [`CorrelationError::NotFinite`] for a malformed gradient.
+    pub fn delta_scalar(
+        &self,
+        f: impl Fn(&[f64]) -> f64,
+        gradient: impl Fn(&[f64]) -> Vec<f64>,
+    ) -> Result<Fuzzy<f64>, CorrelationError> {
+        let mean = f(&self.means);
+        let g = gradient(&self.means);
+        self.check_gradient(&g)?;
+        Ok(Fuzzy::new(mean, self.quadratic_form(&g)))
+    }
+
+    /// [`Self::delta_scalar`] with a second-order mean correction, the
+    /// multivariate form of `Fuzzy::transform`'s `f(m) + f''(m)·v/2`:
+    /// mean `f(m) + ½ Σᵢⱼ Hᵢⱼ Σᵢⱼ`. The variance stays first-order.
+    ///
+    /// # Errors
+    /// [`CorrelationError::DimensionMismatch`] or
+    /// [`CorrelationError::NotFinite`] for a malformed gradient or Hessian.
+    pub fn delta_scalar_second_order(
+        &self,
+        f: impl Fn(&[f64]) -> f64,
+        gradient: impl Fn(&[f64]) -> Vec<f64>,
+        hessian: impl Fn(&[f64]) -> Vec<Vec<f64>>,
+    ) -> Result<Fuzzy<f64>, CorrelationError> {
+        let g = gradient(&self.means);
+        self.check_gradient(&g)?;
+        let h = hessian(&self.means);
+        if h.len() != self.len() {
+            return Err(CorrelationError::DimensionMismatch {
+                expected: self.len(),
+                got: h.len(),
+            });
+        }
+        if h.iter().any(|row| row.len() != self.len()) {
+            return Err(CorrelationError::DimensionMismatch {
+                expected: self.len(),
+                got: h.first().map_or(0, Vec::len),
+            });
+        }
+        if h.iter().flatten().any(|x| !x.is_finite()) {
+            return Err(CorrelationError::NotFinite);
+        }
+        let correction: f64 = h
+            .iter()
+            .zip(&self.cov)
+            .map(|(hr, cr)| hr.iter().zip(cr).map(|(a, b)| a * b).sum::<f64>())
+            .sum();
+        let mean = f(&self.means) + 0.5 * correction;
+        Ok(Fuzzy::new(mean, self.quadratic_form(&g)))
+    }
+
+    fn check_gradient(&self, g: &[f64]) -> Result<(), CorrelationError> {
+        if g.len() != self.len() {
+            return Err(CorrelationError::DimensionMismatch {
+                expected: self.len(),
+                got: g.len(),
+            });
+        }
+        if g.iter().any(|x| !x.is_finite()) {
+            return Err(CorrelationError::NotFinite);
+        }
+        Ok(())
+    }
+
+    /// `gᵀΣg`, computed as `Σᵢ gᵢ (Σg)ᵢ`.
+    fn quadratic_form(&self, g: &[f64]) -> f64 {
+        self.cov.iter().zip(g).fold(0.0, |acc, (row, &gi)| {
+            acc + gi * row.iter().zip(g).map(|(&c, &gj)| c * gj).sum::<f64>()
+        })
+    }
+
+    /// Pushes the covariance through the `k × n` matrix `a` (`AΣAᵀ`) and
+    /// attaches the already-transformed `means`.
+    fn push_forward(&self, means: Vec<f64>, a: &[Vec<f64>]) -> Result<Self, CorrelationError> {
         // cov' = A Σ Aᵀ, the plain triple product — quadratic in the state
         // dimension, which is the right shape for the small vectors this
         // type is for, and impossible to get subtly wrong.
@@ -270,6 +429,103 @@ impl Correlated {
             }
         }
         Self::new(means, cov)
+    }
+}
+
+/// Builder for an N-variable [`Correlated`]: add the estimates in order
+/// (estimate `i` is the `i`-th call to [`Self::estimate`]), then the
+/// pairwise correlations by index. Everything is validated once, in
+/// [`Self::build`].
+///
+/// ```
+/// use tpt_axiom_core::CorrelatedBuilder;
+///
+/// let state = CorrelatedBuilder::new()
+///     .estimate(10.0, 4.0)
+///     .estimate(2.0, 1.0)
+///     .estimate(5.0, 9.0)
+///     .correlate(0, 1, 0.5)
+///     .correlate(1, 2, -0.2)
+///     .build()
+///     .unwrap();
+/// assert_eq!(state.len(), 3);
+/// assert!((state.correlation(0, 1) - 0.5).abs() < 1e-12);
+/// ```
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CorrelatedBuilder {
+    estimates: Vec<(f64, f64)>,
+    correlations: Vec<(usize, usize, f64)>,
+}
+
+impl CorrelatedBuilder {
+    /// An empty builder.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Appends an estimate with the given mean and variance.
+    #[must_use]
+    pub fn estimate(mut self, mean: f64, variance: f64) -> Self {
+        self.estimates.push((mean, variance));
+        self
+    }
+
+    /// Sets the correlation between estimates `i` and `j`. Each unordered
+    /// pair may be set once; unset pairs are uncorrelated.
+    #[must_use]
+    pub fn correlate(mut self, i: usize, j: usize, rho: f64) -> Self {
+        self.correlations.push((i, j, rho));
+        self
+    }
+
+    /// Validates everything and assembles the [`Correlated`].
+    ///
+    /// # Errors
+    /// [`CorrelationError`] for a non-finite mean, a negative or non-finite
+    /// variance, an out-of-range, self-referencing or duplicated pair, a
+    /// correlation outside `(-1, 1)`, or a covariance that is not PSD (for
+    /// example three pairwise correlations that no real triple can have).
+    pub fn build(self) -> Result<Correlated, CorrelationError> {
+        let n = self.estimates.len();
+        let mut means = Vec::with_capacity(n);
+        let mut cov = vec![vec![0.0; n]; n];
+        for (i, &(mean, variance)) in self.estimates.iter().enumerate() {
+            if !mean.is_finite() || !variance.is_finite() {
+                return Err(CorrelationError::NotFinite);
+            }
+            if variance < 0.0 {
+                return Err(CorrelationError::NegativeVariance(variance));
+            }
+            means.push(mean);
+            cov[i][i] = variance;
+        }
+        let mut seen: Vec<(usize, usize)> = Vec::with_capacity(self.correlations.len());
+        for &(i, j, rho) in &self.correlations {
+            for index in [i, j] {
+                if index >= n {
+                    return Err(CorrelationError::IndexOutOfRange { index, len: n });
+                }
+            }
+            if i == j {
+                return Err(CorrelationError::SelfCorrelation(i));
+            }
+            let pair = (i.min(j), i.max(j));
+            if seen.contains(&pair) {
+                return Err(CorrelationError::DuplicateCorrelation {
+                    i: pair.0,
+                    j: pair.1,
+                });
+            }
+            seen.push(pair);
+            if !rho.is_finite() || rho.abs() >= 1.0 {
+                return Err(CorrelationError::InvalidCorrelation(rho));
+            }
+            let c = rho * (cov[i][i] * cov[j][j]).sqrt();
+            cov[i][j] = c;
+            cov[j][i] = c;
+        }
+        Correlated::new(means, cov)
     }
 }
 
@@ -405,6 +661,173 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn nonlinear_map_matches_fuzzy_powi_variance() {
+        // y = x², first order: Var = (2m)² v. Same as Fuzzy::powi's variance.
+        let c = Correlated::independent(&[3.0], &[0.01]).unwrap();
+        let y = c
+            .nonlinear_map(|x| vec![x[0] * x[0]], |x| vec![vec![2.0 * x[0]]])
+            .unwrap();
+        assert_eq!(y.means(), &[9.0]);
+        let fuzzy = Fuzzy::new(3.0, 0.01).powi(2);
+        assert!(close(y.covariance()[0][0], fuzzy.variance(), 1e-12));
+    }
+
+    #[test]
+    fn nonlinear_map_with_linear_f_is_exact() {
+        // A linear f through the nonlinear entry point equals linear_map.
+        let c = Correlated::pair(1.0, 4.0, 2.0, 9.0, 0.5).unwrap();
+        let a = vec![vec![1.0, 1.0], vec![0.0, 1.0]];
+        let lin = c.linear_map(&a).unwrap();
+        let nonlin = c
+            .nonlinear_map(
+                |x| vec![x[0] + x[1], x[1]],
+                |_| a.clone(),
+            )
+            .unwrap();
+        assert_eq!(lin.means(), nonlin.means());
+        for (r1, r2) in lin.covariance().iter().zip(nonlin.covariance()) {
+            for (a, b) in r1.iter().zip(r2) {
+                assert!(close(*a, *b, 1e-12));
+            }
+        }
+    }
+
+    #[test]
+    fn correlated_nonlinear_difference_collapses() {
+        // g(x1, x2) = x1 − x2 written as a nonlinear scalar map still sees
+        // the correlation, so the difference of perfectly correlated
+        // estimates is certain.
+        let c = Correlated::pair(10.0, 4.0, 7.0, 4.0, 1.0 - 1e-9).unwrap();
+        let out = c
+            .delta_scalar(|x| x[0] - x[1], |_| vec![1.0, -1.0])
+            .unwrap();
+        assert!((out.mean() - 3.0).abs() < 1e-12);
+        assert!(out.variance() < 1e-6, "got {}", out.variance());
+    }
+
+    #[test]
+    fn delta_scalar_product_uses_gradient_and_covariance() {
+        // f = x1·x2 at independent inputs: ∇f = (x2, x1), Var = x2²v1 + x1²v2.
+        let c = Correlated::independent(&[2.0, 5.0], &[0.25, 0.04]).unwrap();
+        let out = c
+            .delta_scalar(|x| x[0] * x[1], |x| vec![x[1], x[0]])
+            .unwrap();
+        assert_eq!(out.mean(), 10.0);
+        assert!(close(out.variance(), 25.0 * 0.25 + 4.0 * 0.04, 1e-12));
+    }
+
+    #[test]
+    fn second_order_mean_correction_beats_first_order_for_exp() {
+        // E[e^X] for X ~ N(0, 1) is e^{1/2} ≈ 1.6487 exactly.
+        let c = Correlated::independent(&[0.0], &[1.0]).unwrap();
+        let first = c.delta_scalar(|x| x[0].exp(), |x| vec![x[0].exp()]).unwrap();
+        let second = c
+            .delta_scalar_second_order(
+                |x| x[0].exp(),
+                |x| vec![x[0].exp()],
+                |x| vec![vec![x[0].exp()]],
+            )
+            .unwrap();
+        let exact = 0.5_f64.exp();
+        assert!((second.mean() - exact).abs() < (first.mean() - exact).abs());
+        assert!(close(second.mean(), 1.5, 1e-12), "1 + v/2 = 1.5, got {}", second.mean());
+        // Variance stays first-order: (f')² v = 1.
+        assert!(close(second.variance(), 1.0, 1e-12));
+    }
+
+    #[test]
+    fn second_order_hessian_shape_is_checked() {
+        let c = Correlated::independent(&[0.0, 0.0], &[1.0, 1.0]).unwrap();
+        let bad = c.delta_scalar_second_order(
+            |_| 0.0,
+            |_| vec![0.0, 0.0],
+            |_| vec![vec![0.0]],
+        );
+        assert_eq!(
+            bad.unwrap_err(),
+            CorrelationError::DimensionMismatch {
+                expected: 2,
+                got: 1
+            }
+        );
+        assert!(c.delta_scalar(|_| 0.0, |_| vec![f64::NAN, 0.0]).is_err());
+        assert!(
+            c.nonlinear_map(|x| vec![x[0]], |_| vec![vec![1.0]]).is_err(),
+            "jacobian width must match the state"
+        );
+    }
+
+    #[test]
+    fn builder_assembles_an_n_variable_covariance() {
+        let c = CorrelatedBuilder::new()
+            .estimate(10.0, 4.0)
+            .estimate(2.0, 1.0)
+            .estimate(5.0, 9.0)
+            .correlate(0, 1, 0.5)
+            .correlate(2, 1, -0.2)
+            .build()
+            .unwrap();
+        assert_eq!(c.len(), 3);
+        assert_eq!(c.means(), &[10.0, 2.0, 5.0]);
+        assert!(close(c.correlation(0, 1), 0.5, 1e-12));
+        assert!(close(c.correlation(1, 2), -0.2, 1e-12));
+        assert_eq!(c.correlation(0, 2), 0.0);
+        // Symmetric storage.
+        assert_eq!(c.covariance()[1][0], c.covariance()[0][1]);
+    }
+
+    #[test]
+    fn builder_rejects_each_malformed_input() {
+        let base = || CorrelatedBuilder::new().estimate(0.0, 1.0).estimate(0.0, 1.0);
+        assert_eq!(
+            base().correlate(0, 5, 0.1).build().unwrap_err(),
+            CorrelationError::IndexOutOfRange { index: 5, len: 2 }
+        );
+        assert_eq!(
+            base().correlate(1, 1, 0.1).build().unwrap_err(),
+            CorrelationError::SelfCorrelation(1)
+        );
+        assert_eq!(
+            base().correlate(0, 1, 0.1).correlate(1, 0, 0.2).build().unwrap_err(),
+            CorrelationError::DuplicateCorrelation { i: 0, j: 1 }
+        );
+        assert_eq!(
+            base().correlate(0, 1, 1.0).build().unwrap_err(),
+            CorrelationError::InvalidCorrelation(1.0)
+        );
+        assert!(base().correlate(0, 1, f64::NAN).build().is_err());
+        assert_eq!(
+            CorrelatedBuilder::new()
+                .estimate(0.0, -2.0)
+                .build()
+                .unwrap_err(),
+            CorrelationError::NegativeVariance(-2.0)
+        );
+        assert_eq!(
+            CorrelatedBuilder::new()
+                .estimate(f64::INFINITY, 1.0)
+                .build()
+                .unwrap_err(),
+            CorrelationError::NotFinite
+        );
+    }
+
+    #[test]
+    fn builder_rejects_an_impossible_correlation_triple() {
+        // ρ12 = ρ23 = 0.9 forces ρ13 ≥ ~0.62; ρ13 = −0.9 is impossible.
+        let err = CorrelatedBuilder::new()
+            .estimate(0.0, 1.0)
+            .estimate(0.0, 1.0)
+            .estimate(0.0, 1.0)
+            .correlate(0, 1, 0.9)
+            .correlate(1, 2, 0.9)
+            .correlate(0, 2, -0.9)
+            .build()
+            .unwrap_err();
+        assert!(matches!(err, CorrelationError::NotPositiveSemidefinite { .. }), "{err}");
     }
 
     #[test]

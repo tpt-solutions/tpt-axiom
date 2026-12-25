@@ -654,6 +654,73 @@ impl DiscreteDistribution for Binomial {
     }
 }
 
+/// Normal (Gaussian) distribution with mean `mu` and variance `sigma2`.
+///
+/// The base family for [`crate::Mixture`] over Gaussians and for the
+/// closed-form sums in [`crate::combine`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Normal {
+    mu: f64,
+    sigma2: f64,
+}
+
+impl Normal {
+    /// A normal distribution with mean `mu` and variance `sigma2`.
+    ///
+    /// # Errors
+    /// [`DomainError`] when `mu` is non-finite or `sigma2` is non-finite or
+    /// non-positive.
+    pub fn new(mu: f64, sigma2: f64) -> Result<Self, DomainError> {
+        require(
+            "Normal",
+            mu.is_finite() && sigma2.is_finite() && sigma2 > 0.0,
+            "mu must be finite and sigma2 finite and positive",
+        )?;
+        Ok(Self { mu, sigma2 })
+    }
+
+    /// The mean.
+    #[must_use]
+    pub const fn mu(&self) -> f64 {
+        self.mu
+    }
+
+    /// The variance.
+    #[must_use]
+    pub const fn sigma2(&self) -> f64 {
+        self.sigma2
+    }
+}
+
+impl ContinuousDistribution for Normal {
+    fn mean(&self) -> f64 {
+        self.mu
+    }
+
+    fn variance(&self) -> f64 {
+        self.sigma2
+    }
+
+    fn pdf(&self, x: f64) -> f64 {
+        let z = (x - self.mu) / self.sigma2.sqrt();
+        (-0.5 * z * z).exp() / (2.0 * PI * self.sigma2).sqrt()
+    }
+
+    fn cdf(&self, x: f64) -> f64 {
+        crate::quants::norm_cdf((x - self.mu) / self.sigma2.sqrt())
+    }
+
+    fn quantile(&self, p: f64) -> f64 {
+        assert!(p > 0.0 && p < 1.0, "quantile needs 0 < p < 1, got {p}");
+        self.mu + self.sigma2.sqrt() * crate::quants::norm_ppf(p)
+    }
+
+    fn prob_greater_than(&self, x: f64) -> f64 {
+        // Symmetry keeps the far upper tail accurate.
+        crate::quants::norm_cdf(-(x - self.mu) / self.sigma2.sqrt())
+    }
+}
+
 /// Kullback–Leibler divergence of two Gaussians (in nats):
 ///
 /// ```text
@@ -675,9 +742,57 @@ pub fn kl_gaussian(m1: f64, v1: f64, m2: f64, v2: f64) -> Result<f64, DomainErro
     Ok(0.5 * (v2 / v1).ln() + (v1 + diff * diff) / (2.0 * v2) - 0.5)
 }
 
+/// KL divergence `KL(p ‖ q) = ∫ p(x) ln(p(x)/q(x)) dx` between two
+/// continuous distributions of any family, by composite Simpson quadrature.
+///
+/// The integral runs over `p`'s central mass (the `1e-12` and `1 − 1e-12`
+/// quantiles), so the truncated tails contribute below the quadrature error.
+/// `4 000` panels: accurate to about `1e-6` absolute for smooth densities
+/// (checked against [`kl_gaussian`]); densities with jumps or cusps inside
+/// the support converge more slowly. Returns `0` for `p = q` and never
+/// negative beyond rounding. Where `p(x) > 0` but `q(x) = 0` the divergence
+/// is infinite and the result is `+∞`.
+///
+/// # Errors
+/// [`DomainError`] when the quantile bracket is not finite or not ordered
+/// (a heavy-tailed family whose quantiles overflow).
+pub fn kl_numeric<P, Q>(p: &P, q: &Q) -> Result<f64, DomainError>
+where
+    P: ContinuousDistribution + ?Sized,
+    Q: ContinuousDistribution + ?Sized,
+{
+    const PANELS: usize = 4_000; // even, for Simpson's rule
+    let lo = p.quantile(1e-12);
+    let hi = p.quantile(1.0 - 1e-12);
+    require(
+        "kl_numeric",
+        lo.is_finite() && hi.is_finite() && lo < hi,
+        "p's central mass must be a finite, non-degenerate interval",
+    )?;
+    let h = (hi - lo) / PANELS as f64;
+    let integrand = |x: f64| {
+        let px = p.pdf(x);
+        if px <= 0.0 {
+            return 0.0;
+        }
+        let qx = q.pdf(x);
+        if qx <= 0.0 {
+            return f64::INFINITY;
+        }
+        px * (px / qx).ln()
+    };
+    let mut sum = integrand(lo) + integrand(hi);
+    for k in 1..PANELS {
+        let x = lo + h * k as f64;
+        let weight = if k % 2 == 1 { 4.0 } else { 2.0 };
+        sum += weight * integrand(x);
+    }
+    Ok(sum * h / 3.0)
+}
+
 /// Bisection inversion of `f` toward `target` on `[lo, hi]`, assuming `f` is
 /// non-decreasing, to ~1e-12 relative.
-fn bisect(mut f: impl FnMut(f64) -> f64, target: f64, lo: f64, hi: f64) -> f64 {
+pub(crate) fn bisect(mut f: impl FnMut(f64) -> f64, target: f64, lo: f64, hi: f64) -> f64 {
     let mut lo = lo;
     let mut hi = hi;
     for _ in 0..200 {

@@ -29,6 +29,7 @@
 
 extern crate alloc;
 
+pub mod combine;
 mod correlated;
 mod decision_types;
 mod distribution;
@@ -36,19 +37,21 @@ mod families;
 mod fuzzy;
 mod intelligence;
 pub mod logits;
+mod mixture;
 pub mod propagate;
 mod quants;
 pub mod special;
 
-pub use crate::correlated::{Correlated, CorrelationError};
+pub use crate::correlated::{Correlated, CorrelatedBuilder, CorrelationError};
 pub use crate::decision_types::{
     BinaryDecision, Calibration, DecisionRecord, Hypotheses, MultiLabelDecision, Ranking,
 };
 pub use crate::distribution::{Distribution, InvalidVariance};
 pub use crate::families::{
     Beta, Binomial, ContinuousDistribution, DiscreteDistribution, DomainError, Gamma, LogNormal,
-    Poisson, StudentT, Uniform, kl_gaussian,
+    Normal, Poisson, StudentT, Uniform, kl_gaussian, kl_numeric,
 };
+pub use crate::mixture::{GaussianMixture, Mixture};
 pub use crate::fuzzy::{FuseError, Fuzzy};
 pub use crate::intelligence::{
     AbstentionReason, Bernoulli, Categorical, CategoricalError, Confidence, Decision,
