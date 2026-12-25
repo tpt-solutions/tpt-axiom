@@ -1,0 +1,35 @@
+[package]
+name = "tpt-axiom-poseidon"
+description = "Poseidon hash and Merkle membership for tpt-axiom, with an optional halo2 membership circuit"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+keywords = ["poseidon", "merkle", "zero-knowledge", "hash", "zkp"]
+categories = ["cryptography", "mathematics"]
+
+[lints]
+workspace = true
+
+[dependencies]
+ff = { workspace = true }
+# The circuit needs halo2 and an RNG for the IPA prover; the native hash does not.
+halo2_proofs = { workspace = true, optional = true }
+rand = { workspace = true, optional = true, features = ["std", "getrandom"] }
+
+[features]
+default = []
+halo2 = ["dep:halo2_proofs", "dep:rand"]
+
+[dev-dependencies]
+# A BN254 scalar field with `ff` traits, to check the hash against published
+# test vectors (circomlib's Poseidon is over BN254).
+halo2curves = "0.7"
+
+[package.metadata.docs.rs]
+all-features = true
