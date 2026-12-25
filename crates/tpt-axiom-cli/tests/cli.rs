@@ -247,3 +247,113 @@ fn a_missing_proof_file_is_a_failure_not_a_verdict() {
         Outcome::Failure(_)
     ));
 }
+
+#[test]
+fn explain_describes_every_constraint() {
+    assert_eq!(run(&["explain", "cli_transfer"]), Outcome::Success);
+    assert_eq!(run(&["explain", "cli_transfer", "--json"]), Outcome::Success);
+    assert!(matches!(run(&["explain", "cli_transfr"]), Outcome::Usage(_)));
+}
+
+#[test]
+fn completions_render_for_every_supported_shell() {
+    for shell in ["bash", "zsh", "fish", "power-shell", "elvish"] {
+        assert_eq!(
+            run(&["completions", shell]),
+            Outcome::Success,
+            "shell `{shell}`"
+        );
+    }
+    assert!(matches!(run(&["completions", "tcsh"]), Outcome::Usage(_)));
+}
+
+/// A fresh, empty directory path (the directory itself is not created).
+fn fresh_dir(name: &str) -> std::path::PathBuf {
+    let parent = std::env::temp_dir().join(format!("tpt_axiom_new_{name}"));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).expect("scratch parent");
+    parent.join("demo-app")
+}
+
+#[test]
+fn new_writes_the_builtin_starter_and_refuses_to_overwrite() {
+    let dest = fresh_dir("starter");
+    let dest_str = dest.to_str().expect("path");
+    assert_eq!(
+        run(&["new", dest_str, "--tpt-axiom-path", "/path/to/tpt-axiom"]),
+        Outcome::Success
+    );
+    let cargo = std::fs::read_to_string(dest.join("Cargo.toml")).expect("Cargo.toml");
+    assert!(cargo.contains("name = \"demo-app\""), "{cargo}");
+    assert!(cargo.contains("path = \"/path/to/tpt-axiom\""), "{cargo}");
+    assert!(dest.join("src/main.rs").exists());
+    // A second `new` into the now non-empty directory is refused.
+    assert!(matches!(run(&["new", dest_str]), Outcome::Usage(_)));
+}
+
+#[test]
+fn new_renders_the_repository_template() {
+    let dest = fresh_dir("template");
+    let template = concat!(env!("CARGO_MANIFEST_DIR"), "/../tpt-axiom-template");
+    assert_eq!(
+        run(&["new", dest.to_str().expect("path"), "--template", template]),
+        Outcome::Success
+    );
+    let cargo = std::fs::read_to_string(dest.join("Cargo.toml")).expect("Cargo.toml");
+    assert!(cargo.contains("name = \"demo-app\""), "{cargo}");
+    assert!(!dest.join("Cargo.toml.liquid").exists(), ".liquid is dropped");
+    let readme = std::fs::read_to_string(dest.join("README.md")).expect("README.md");
+    assert!(readme.starts_with("# demo-app"), "{readme}");
+}
+
+#[test]
+fn new_rejects_a_bad_name_or_a_missing_template() {
+    let parent = fresh_dir("bad");
+    let bad = parent.join("1bad name");
+    assert!(matches!(
+        run(&["new", bad.to_str().expect("path")]),
+        Outcome::Usage(_)
+    ));
+    assert!(matches!(
+        run(&[
+            "new",
+            parent.join("ok-name").to_str().expect("path"),
+            "--template",
+            "no/such/template",
+        ]),
+        Outcome::Usage(_)
+    ));
+}
+
+#[cfg(feature = "halo2")]
+#[test]
+fn bench_times_every_phase_of_a_real_round_trip() {
+    let dir = scratch("bench");
+    let input = dir.join("input.json");
+    std::fs::write(&input, br#"{"sender": 50, "receiver": 20, "amount": 30}"#)
+        .expect("write input");
+    assert_eq!(
+        run(&[
+            "bench",
+            "cli_transfer",
+            "--input",
+            input.to_str().expect("path"),
+            "--iterations",
+            "2",
+        ]),
+        Outcome::Success,
+        "an honest witness must benchmark cleanly"
+    );
+    assert_eq!(
+        run(&[
+            "bench",
+            "cli_transfer",
+            "--input",
+            input.to_str().expect("path"),
+            "--iterations",
+            "0",
+            "--json",
+        ]),
+        Outcome::Usage("`--iterations` must be at least 1".to_owned())
+    );
+}

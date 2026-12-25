@@ -14,15 +14,17 @@
 //! explicitly when it is absent.
 
 use std::fmt;
-#[cfg(feature = "halo2")]
 use std::path::Path;
+#[cfg(feature = "halo2")]
+use std::time::{Duration, Instant};
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 #[cfg(feature = "halo2")]
 use tpt_axiom_zk::ZkBackend;
 use tpt_axiom_zk::registry;
 
 use crate::VERSION;
+use crate::{explain, scaffold};
 #[cfg(feature = "halo2")]
 use crate::inputs::WitnessFile;
 
@@ -140,6 +142,68 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Scaffold a new project from the built-in starter or a template directory.
+    New {
+        /// The directory to create; it must not exist or must be empty.
+        path: String,
+        /// Render this local template directory instead of the built-in starter.
+        /// `{{project-name}}` and `{{project_name}}` are filled in, and a
+        /// trailing `.liquid` is dropped from file names.
+        #[arg(long, value_name = "DIR")]
+        template: Option<String>,
+        /// Depend on a local tpt-axiom checkout (the built-in starter only),
+        /// for use before the crates are published.
+        #[arg(long, value_name = "PATH")]
+        tpt_axiom_path: Option<String>,
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Explain what a circuit asserts, constraint by constraint.
+    Explain {
+        /// The circuit to explain.
+        name: String,
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Time each phase of the halo2 pipeline (compile, keygen, prove, verify).
+    Bench {
+        /// The circuit to benchmark.
+        name: String,
+        /// JSON file of named input values; the honest witness to prove.
+        #[arg(long, value_name = "PATH")]
+        input: String,
+        /// Repetitions per phase; the report gives min, median and max.
+        #[arg(long, default_value_t = 5, value_name = "N")]
+        iterations: u32,
+        /// Key-generation parameters.
+        #[command(flatten)]
+        params: ParamArgs,
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print a shell completion script for `cargo-axiom` to stdout.
+    Completions {
+        /// The shell to generate for.
+        shell: ShellArg,
+    },
+}
+
+/// A shell for [`Command::Completions`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum ShellArg {
+    /// Bash.
+    Bash,
+    /// Elvish.
+    Elvish,
+    /// Fish.
+    Fish,
+    /// PowerShell.
+    PowerShell,
+    /// Zsh.
+    Zsh,
 }
 
 /// How a command ended, and what the process should exit with.
@@ -206,7 +270,243 @@ pub fn run_command(args: &[String]) -> Outcome {
             params,
             json,
         } => verify(&proof, &name, params, json),
+        Command::New {
+            path,
+            template,
+            tpt_axiom_path,
+            json,
+        } => new_project(&path, template.as_deref(), tpt_axiom_path.as_deref(), json),
+        Command::Explain { name, json } => explain_circuit(&name, json),
+        Command::Bench {
+            name,
+            input,
+            iterations,
+            params,
+            json,
+        } => bench(&name, &input, iterations, params, json),
+        Command::Completions { shell } => completions(shell),
     }
+}
+
+/// `new`: create a project directory from the starter or a template.
+fn new_project(
+    path: &str,
+    template: Option<&str>,
+    tpt_axiom_path: Option<&str>,
+    json: bool,
+) -> Outcome {
+    let written = match scaffold::create(
+        Path::new(path),
+        template.map(Path::new),
+        tpt_axiom_path.map(Path::new),
+    ) {
+        Ok(written) => written,
+        Err(message) => return Outcome::Usage(message),
+    };
+    if json {
+        let value = serde_json::json!({ "ok": true, "path": path, "files": written });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).unwrap_or_default()
+        );
+    } else {
+        println!("created {path}");
+        for file in &written {
+            println!("  {file}");
+        }
+        println!("next: cd {path} && cargo run");
+    }
+    Outcome::Success
+}
+
+/// `explain`: what a circuit asserts, in infix arithmetic.
+fn explain_circuit(name: &str, json: bool) -> Outcome {
+    let circuit = match lookup(name) {
+        Ok(circuit) => circuit,
+        Err(outcome) => return outcome,
+    };
+    let ir = circuit.build();
+    if let Err(error) = ir.validate() {
+        return Outcome::failed(format!("circuit `{name}` is malformed: {error}"));
+    }
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&explain::json(&ir)).unwrap_or_default()
+        );
+    } else {
+        print!("{}", explain::text(&ir));
+    }
+    Outcome::Success
+}
+
+/// `completions`: a shell completion script on stdout.
+fn completions(shell: ShellArg) -> Outcome {
+    let shell = match shell {
+        ShellArg::Bash => clap_complete::Shell::Bash,
+        ShellArg::Elvish => clap_complete::Shell::Elvish,
+        ShellArg::Fish => clap_complete::Shell::Fish,
+        ShellArg::PowerShell => clap_complete::Shell::PowerShell,
+        ShellArg::Zsh => clap_complete::Shell::Zsh,
+    };
+    let mut command = Cli::command();
+    clap_complete::generate(shell, &mut command, "cargo-axiom", &mut std::io::stdout());
+    Outcome::Success
+}
+
+/// Per-phase timings in milliseconds.
+#[cfg(feature = "halo2")]
+#[derive(Debug, Clone, Copy)]
+struct PhaseStats {
+    min_ms: f64,
+    median_ms: f64,
+    max_ms: f64,
+}
+
+/// Summarises repeated timings. `samples` must be non-empty.
+#[cfg(feature = "halo2")]
+fn phase_stats(samples: &mut [Duration]) -> PhaseStats {
+    samples.sort_unstable();
+    let ms = |d: Duration| d.as_secs_f64() * 1_000.0;
+    let n = samples.len();
+    let median = if n % 2 == 1 {
+        samples[n / 2]
+    } else {
+        (samples[n / 2 - 1] + samples[n / 2]) / 2
+    };
+    PhaseStats {
+        min_ms: ms(samples[0]),
+        median_ms: ms(median),
+        max_ms: ms(samples[n - 1]),
+    }
+}
+
+/// `bench`: time each phase of the halo2 pipeline over repeated runs.
+///
+/// Every iteration runs all four phases on the same witness, and the run is
+/// rejected if the honest proof does not verify — a timing for a proof that
+/// fails is not a timing of anything useful.
+#[cfg(feature = "halo2")]
+fn bench(name: &str, input: &str, iterations: u32, params: ParamArgs, json: bool) -> Outcome {
+    if iterations == 0 {
+        return Outcome::Usage("`--iterations` must be at least 1".to_owned());
+    }
+    let circuit = match lookup(name) {
+        Ok(circuit) => circuit,
+        Err(outcome) => return outcome,
+    };
+    if circuit.backend() != "halo2" {
+        return unsupported_backend(circuit.backend());
+    }
+    let options = match params.options() {
+        Ok(options) => options,
+        Err(outcome) => return outcome,
+    };
+    let ir = circuit.build();
+    let witness = match WitnessFile::read(Path::new(input)) {
+        Ok(witness) => witness,
+        Err(error) => return Outcome::Usage(error.to_string()),
+    };
+    let values = match witness.into_witness(&ir) {
+        Ok(values) => values,
+        Err(message) => return Outcome::Usage(message),
+    };
+
+    let halo2 = tpt_axiom_backend_halo2::Halo2Backend;
+    let mut compile_times: Vec<Duration> = Vec::new();
+    let mut keygen_times: Vec<Duration> = Vec::new();
+    let mut prove_times: Vec<Duration> = Vec::new();
+    let mut verify_times: Vec<Duration> = Vec::new();
+    let mut proof_bytes = 0_usize;
+    for _ in 0..iterations {
+        let start = Instant::now();
+        let compiled = match halo2.compile(&ir) {
+            Ok(compiled) => compiled,
+            Err(error) => return Outcome::failed(format!("compilation failed: {error}")),
+        };
+        compile_times.push(start.elapsed());
+
+        let start = Instant::now();
+        let (pk, vk) = match halo2.generate_keys_with_options(&ir, &options) {
+            Ok(keys) => keys,
+            Err(error) => return Outcome::failed(format!("key generation failed: {error}")),
+        };
+        keygen_times.push(start.elapsed());
+
+        let start = Instant::now();
+        let proof = match halo2.prove(&compiled, &pk, values.public(), values.secret()) {
+            Ok(proof) => proof,
+            Err(error) => return Outcome::failed(format!("proving failed: {error}")),
+        };
+        prove_times.push(start.elapsed());
+
+        let start = Instant::now();
+        let verified = match halo2.verify(&vk, values.public(), &proof) {
+            Ok(verified) => verified,
+            Err(error) => return Outcome::failed(format!("verification error: {error}")),
+        };
+        verify_times.push(start.elapsed());
+        if !verified {
+            return Outcome::Failure(
+                "the honest witness did not verify; the timings would not measure a valid run"
+                    .to_owned(),
+            );
+        }
+        proof_bytes = halo2.encode_proof(&proof).map_or(0, |bytes| bytes.len());
+    }
+
+    let phases = [
+        ("compile", phase_stats(&mut compile_times)),
+        ("keygen", phase_stats(&mut keygen_times)),
+        ("prove", phase_stats(&mut prove_times)),
+        ("verify", phase_stats(&mut verify_times)),
+    ];
+    if json {
+        let phase_map: serde_json::Map<String, serde_json::Value> = phases
+            .iter()
+            .map(|(phase, s)| {
+                (
+                    (*phase).to_owned(),
+                    serde_json::json!({
+                        "min_ms": s.min_ms,
+                        "median_ms": s.median_ms,
+                        "max_ms": s.max_ms,
+                    }),
+                )
+            })
+            .collect();
+        let value = serde_json::json!({
+            "ok": true,
+            "circuit": name,
+            "backend": "halo2",
+            "iterations": iterations,
+            "proof_bytes": proof_bytes,
+            "phases": phase_map,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).unwrap_or_default()
+        );
+    } else {
+        println!("bench {name} [halo2]: {iterations} iteration(s), proof {proof_bytes} bytes");
+        println!(
+            "  {:<8} {:>12} {:>12} {:>12}",
+            "phase", "min ms", "median ms", "max ms"
+        );
+        for (phase, s) in &phases {
+            println!(
+                "  {:<8} {:>12.3} {:>12.3} {:>12.3}",
+                phase, s.min_ms, s.median_ms, s.max_ms
+            );
+        }
+    }
+    Outcome::Success
+}
+
+/// `bench` without the `halo2` feature compiled in.
+#[cfg(not(feature = "halo2"))]
+fn bench(_name: &str, _input: &str, _iterations: u32, _params: ParamArgs, _json: bool) -> Outcome {
+    backend_unavailable("bench")
 }
 
 /// The backend names compiled into this binary.

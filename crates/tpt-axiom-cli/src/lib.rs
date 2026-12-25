@@ -26,7 +26,9 @@
 use std::process::ExitCode;
 
 mod commands;
+pub mod explain;
 mod inputs;
+pub mod scaffold;
 
 pub use commands::{Command, Outcome, ParamArgs, run_command};
 pub use inputs::{InputError, InputFile, WitnessFile};
