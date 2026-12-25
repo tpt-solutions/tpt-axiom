@@ -10,7 +10,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 documentation.workspace = true
-keywords = ["zero-knowledge", "r1cs", "circuit", "intermediate-representation", "arithmetic"]
+keywords = ["zero-knowledge", "r1cs", "circuit", "ir", "arithmetic"]
 categories = ["mathematics", "cryptography", "no-std", "compilers"]
 
 [lints]

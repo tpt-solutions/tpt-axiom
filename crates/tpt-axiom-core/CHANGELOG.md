@@ -41,6 +41,26 @@ and this crate adheres to [Semantic Versioning](https://semver.org/).
   variance `(f'(m))²·v`, plus closed-form `exp`, `ln`, `sqrt`, `powi`, `tanh`
   that follow IEEE semantics out of domain instead of panicking.
 - `Fuzzy::fuse_all` — checked N-way inverse-variance fusion.
+- `Normal`, a `ContinuousDistribution` (Gaussian with `mean`, `variance`,
+  `pdf`, `cdf`, `quantile`).
+- `Mixture<D>` and `GaussianMixture`: normalized weights, mean and
+  law-of-total-variance variance, and bisection quantiles.
+- `kl_numeric`: composite-Simpson KL divergence between any two
+  `ContinuousDistribution`s.
+- `combine` module: closed-form sums (Normal, Gamma with equal rate, Poisson,
+  Binomial with equal `p`), products of Normals (`product_moments_normal`), and
+  `convolve_pmf` for discrete sums.
+- `propagate` module: `unscented` (five sigma points with standard
+  λ = 3 − n weights) and `monte_carlo` (Welford-accumulated sampling against an
+  injected generator). Both are checked against closed forms for linear maps
+  and against the exact lognormal mean for `exp`.
+- `Correlated`: a mean vector with a validated covariance matrix, propagated
+  exactly under `weighted_sum` and `linear_map`, with `correlation(i, j)`.
+- `Correlated` nonlinear maps: `nonlinear_map` and `delta_scalar` (first-order
+  delta method with a Jacobian or gradient), and `delta_scalar_second_order`
+  (Hessian mean correction).
+- `CorrelatedBuilder`: the general N-variable constructor (`estimate`,
+  `correlate`, `build`) with typed `CorrelationError`s.
 
 ### Changed
 

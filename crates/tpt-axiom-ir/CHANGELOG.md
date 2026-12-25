@@ -13,6 +13,12 @@ and this crate adheres to [Semantic Versioning](https://semver.org/).
   `ConstraintSystem::int_type` / `expr_int_type` lookups, and the type shown
   in `describe()` (`public input x : u8`). Untyped declarations still default
   to signed `i64`, so hand-built IR is unaffected.
+- Free (auxiliary) witness variables: `ConstraintSystemBuilder::free_bool`
+  declares a secret, unnamed 1-bit selector. Backends range-check it, and
+  `ir_digest` commits to it.
+- `div_trunc`: a truncated-division node, with a quotient/remainder gadget that
+  constrains `dividend == quotient·divisor + remainder`, `remainder ≥ 0` and
+  `divisor − remainder − 1 ≥ 0`. A zero divisor makes the constraints fail.
 
 ### Changed
 

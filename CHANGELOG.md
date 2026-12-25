@@ -9,6 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Poseidon and Merkle membership: new `tpt-axiom-poseidon` crate with a
+  field-native Poseidon permutation (width 3, `R_F = 8`, `R_P = 57`, constants
+  and MDS matrix from the Grain-SR procedure), checked against circomlib's
+  `poseidon(1, 2)` over BN254; a `MerkleTree`/`MerkleProof` over it; and an
+  optional `halo2` feature with a membership circuit proving a secret leaf sits
+  under a public root (keygen, prove, verify; forged-leaf, wrong-direction and
+  wrong-root cases rejected). Not yet expressible through the `tpt-axiom` IR.
+- Nonlinear verifiable claim: `square_estimate_claim` example and halo2 tests
+  prove that a published mean and variance equal the delta-method transform
+  `(m², 4m²v)` of a secret estimate and clear a threshold. Forged mean,
+  forged variance, a swapped secret and a negative variance are rejected. The
+  example runs in CI.
+- `cargo axiom` command surface extended:
+  - `new` scaffolds the built-in starter or a local template directory
+    (`--template`, `--tpt-axiom-path`), and refuses a non-empty directory.
+  - `explain` describes every constraint of a circuit, as text or JSON.
+  - `bench` times compile, keygen, prove and verify over N iterations
+    (min/median/max), and rejects a run whose honest proof fails to verify.
+  - `completions` prints bash, zsh, fish, PowerShell or elvish completions.
+- Core distributions and combinators: `Normal` (a `ContinuousDistribution`);
+  `Mixture<D>` and `GaussianMixture` (normalized weights, law-of-total-variance
+  moments, bisection quantiles); `kl_numeric`, composite-Simpson KL between any
+  two continuous distributions; and `combine` closed forms for sums (Normal,
+  Gamma with equal rate, Poisson, Binomial with equal `p`), products of
+  Normals, and `convolve_pmf`.
+- Correlated uncertainty: nonlinear maps (`Correlated::nonlinear_map`,
+  `delta_scalar`, and a second-order `delta_scalar_second_order` with Hessian
+  mean correction) and `CorrelatedBuilder` for the general N-variable
+  constructor, with typed `CorrelationError`s.
+- WASM playground: a graphical fusion chart with sliders for the two readings,
+  a delta-vs-Monte-Carlo histogram (seeded, 20 000 draws), and a verdict pill
+  that re-verifies the shipped Groth16 proof when the claimed inputs change.
+  The page's JavaScript has been syntax-checked under Node but not yet exercised
+  in a browser.
 - Browser proof verification: `tpt-axiom-wasm` grows a `verify` module with
   `groth16_verify`, running the real BLS12-381 Groth16 pairing check over a
   compressed verifying key and proof supplied as hex — so the playground can

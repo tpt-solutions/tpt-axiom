@@ -28,6 +28,25 @@ and this crate adheres to [Semantic Versioning](https://semver.org/).
   circuits (`prove_balance_transfer`, `weighted_sum`, `bounds_check` with
   signed witnesses) and generic happy/rejection-path assertions every
   backend's test suite runs.
+- `driver` module: `keygen`, `prove_named`, `prove_ir_named` and `verify_claim`,
+  one checked path from a typed input to a verified proof.
+- `named` module: `NamedWitness` and `NamedWitnessError`, name-keyed witness
+  assignment that resolves onto the positional form only after the map is
+  checked complete. With the `serde` feature it has a wire format.
+- `layout` module: `InputLayout` and `InputSlot`, the public-input layout
+  printout.
+- `options` module: `KeygenOptions` with validated ranges (`range_bits` in
+  `1..=64`, optional `k`), exposed through
+  `ZkBackend::generate_keys_with_options`. The existing key encoding is unchanged.
+- `registry` module (feature `registry`): a `linkme`-backed link-time circuit
+  registry, with `registered`, `sorted`, `find` and `describe`. Entries store a
+  builder, so a registry entry cannot describe a different circuit from the one
+  the code builds. `linkme` is re-exported, so registered circuits need no extra
+  dependency.
+- Free (auxiliary) witness variables: `witness::solve_free_variables` solves
+  them by exhaustive search over their domain, capped at 16 variables. Free
+  variables ride the secret slice's tail, and `NamedWitness` refuses them as
+  inputs.
 
 ### Changed
 

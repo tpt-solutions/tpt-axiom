@@ -37,6 +37,10 @@ and this crate adheres to [Semantic Versioning](https://semver.org/).
   byte string), so claims port through `tpt_axiom_zk::ProofEnvelope`; an
   envelope-roundtrip test asserts the rebuilt claim still verifies against its
   own circuit and is refused against a different one.
+- Regression tests for the nonlinear `square_estimate_claim` circuit in
+  `tests/proofs.rs`: an honest proof of the delta-method transform
+  `(m², 4m²v)` verifies, and forged mean, forged variance, a swapped secret and a
+  negative variance are rejected.
 
 ### Changed
 

@@ -48,19 +48,28 @@ Works today (implemented, tested, documented):
   and independently verify real proofs.
 - Vendor-neutral interop: Augur distribution conversions, the inference-sample
   boundary, and external-engine interfaces (`tpt-axiom-interop`).
+- Distributions, mixtures and closed-form sum/product combinators, plus
+  correlated uncertainty with exact linear propagation and delta-method
+  nonlinear maps (`tpt-axiom-core`).
+- The `cargo axiom` CLI: `doctor`, `inspect`, `check`, `keygen`, `prove`,
+  `verify`, `new`, `explain`, `bench` and `completions`.
+- Browser verification of Groth16 proofs in the WASM playground, which runs
+  the real pairing check locally (`tpt-axiom-wasm`).
+- A native Poseidon hash, Merkle tree and halo2 membership circuit
+  (`tpt-axiom-poseidon`).
 
 Experimental / incomplete:
 
 - SP1 zkVM backend — the `ZkBackend` contract is scaffolded; the actual
   IR-to-program lowering awaits SP1's Linux/macOS-only toolchain.
-- WASM playground (`docs/playground/`) — circuit inspection and the
-  uncertainty demos run in the browser; in-browser *proof verification* and a
-  fuller graphical UI are still open.
-- Poseidon / Merkle-membership gadgets — field-native hashing needs a new IR
-  node kind and per-field parameters; see the roadmap.
+- Poseidon in the IR — membership is proven by the standalone
+  `tpt-axiom-poseidon` halo2 circuit, not yet through `#[zk_provable]`, because
+  the IR's public inputs are `i64` and a hash output is a field element.
+- WASM playground (`docs/playground/`) — the graphical UI is new and has been
+  syntax-checked but not yet exercised in a browser; proving stays native.
 
-Missing (see the roadmap in [todo.md](todo.md)): in-browser proof
-verification, the general-distribution KL divergence, and crate publication.
+Missing (see the roadmap in [todo.md](todo.md)): general nonlinear ZK gadgets
+(`exp`, `ln`, `sqrt`), field-typed public inputs, and crate publication.
 
 ## Getting started
 
@@ -194,6 +203,25 @@ cargo run -p tpt-axiom-examples --example age_proof              # prove age ≥
 cargo run -p tpt-axiom-examples --example backend_comparison      # both backends, side by side
 ```
 
+### 4. The `cargo axiom` CLI
+
+`tpt-axiom-cli` installs a `cargo-axiom` binary, so it runs as `cargo axiom`.
+Keygen, prove and bench need a proving backend compiled in:
+
+```sh
+cargo install --path crates/tpt-axiom-cli --features halo2
+cargo axiom doctor                                  # what this build can do
+cargo axiom check                                   # validate every registered circuit
+cargo axiom explain prove_balance_transfer          # what each constraint asserts
+cargo axiom prove prove_balance_transfer --input witness.json --out proof.json
+cargo axiom verify prove_balance_transfer --proof proof.json
+cargo axiom new my-project                          # scaffold a starter project
+```
+
+Every command takes `--json` for machine-readable output. Exit code `0` is
+success, `1` a clean negative (a proof that did not verify), and `2` a tool
+error.
+
 ### Choosing a backend
 
 ```sh
@@ -223,15 +251,16 @@ produces the smallest verifiable objects with canonical key serialization
 
 | Crate                        | Purpose                                                              |
 | ---------------------------- | -------------------------------------------------------------------- |
-| `tpt-axiom-core`             | `Fuzzy<T>`, `Distribution<T>`, and the intelligence decision types   |
+| `tpt-axiom-core`             | `Fuzzy<T>`, `Distribution<T>`, families, mixtures, correlated uncertainty, and the intelligence decision types |
 | `tpt-axiom-ir`               | Shared backend-agnostic arithmetic IR                                |
 | `tpt-axiom-macros`           | `#[zk_provable]` proc-macro                                          |
-| `tpt-axiom-zk`               | `ZkBackend` trait, witness checking, `ProofClaim`                    |
+| `tpt-axiom-zk`               | `ZkBackend` trait, witness checking, `ProofClaim`, `ProofEnvelope`, driver, circuit registry |
 | `tpt-axiom-verify`           | Polynomial-identity circuit/variance-formula verification            |
+| `tpt-axiom-poseidon`         | Poseidon hash, Merkle tree, and halo2 membership circuit (not yet published) |
 | `tpt-axiom-backend-halo2`    | halo2 backend adapter (IPA/Vesta)                                    |
 | `tpt-axiom-backend-arkworks` | arkworks backend adapter (Groth16/BLS12-381)                         |
 | `tpt-axiom-backend-sp1`      | SP1 zkVM adapter contract (proving deferred)                         |
-| `tpt-axiom-cli`              | Build-time driver (`axiom` binary)                                   |
+| `tpt-axiom-cli`              | Build-time driver (`cargo axiom` / `cargo-axiom` binary)             |
 | `tpt-axiom-interop`          | Augur/inference conversions + external-engine interfaces             |
 | `tpt-axiom-examples`         | All worked examples (run with `-p tpt-axiom-examples --example …`)   |
 | `tpt-axiom-wasm`             | The browser playground's WASM modules (`docs/playground/`)           |
