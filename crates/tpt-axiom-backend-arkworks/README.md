@@ -105,8 +105,7 @@ for that circuit. For anything beyond development and experiments:
 - Re-run the setup whenever the IR changes. A key generated for one circuit does
   not verify proofs for another.
 
-The root README and [SECURITY.md](../../SECURITY.md) describe this in more
-detail.
+The root README describes this in more detail.
 
 ## Serialization
 

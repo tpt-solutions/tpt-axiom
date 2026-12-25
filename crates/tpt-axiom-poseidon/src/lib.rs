@@ -23,7 +23,7 @@
 //! ## What this is not
 //!
 //! Not audited. The parameter procedure follows the published reference but
-//! the check is one test vector, not a full cryptanalysis. See `SECURITY.md`.
+//! the check is one test vector, not a full cryptanalysis.
 //!
 //! ```
 //! use halo2curves::bn256::Fr;

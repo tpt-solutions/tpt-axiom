@@ -122,8 +122,7 @@ cargo test -p tpt-axiom-poseidon --features halo2  # membership circuit
 **This crate is not audited.** The parameter procedure follows the published
 reference, but the check is one published test vector, not a full
 cryptanalysis of the round counts or the matrix. The membership circuit has not
-been reviewed. See the workspace [SECURITY.md](../../SECURITY.md) before relying
-on it for anything that matters.
+been reviewed.
 
 The circuit does not yet constrain leaf range or index range beyond the direction
 bits. The depth is fixed by the keys.

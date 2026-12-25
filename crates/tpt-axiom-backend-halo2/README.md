@@ -146,7 +146,7 @@ from.
 ## Status and limitations
 
 - Proofs are real and verified in tests. The adapter has not been independently
-  audited. See the workspace [SECURITY.md](../../SECURITY.md).
+  audited.
 - The verifying key is not a portable artifact, because halo2 0.3 does not
   serialize it. Verifiers must reproduce it from the same IR and `k`.
 - Nonlinear operations beyond what the IR lowers, such as `exp`, `ln` and `sqrt`,
