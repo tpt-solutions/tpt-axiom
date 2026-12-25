@@ -1,12 +1,16 @@
 [package]
 name = "tpt-axiom-wasm"
-description = "WASM bindings for the tpt-axiom playground (circuit inspector + uncertainty demos)"
+description = "WASM bindings for the tpt-axiom playground (circuit inspector, uncertainty demos, in-browser Groth16 verification)"
+readme = "README.md"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords = ["wasm", "zero-knowledge", "groth16", "playground", "uncertainty"]
+categories = ["wasm", "cryptography", "mathematics"]
 publish = false
 
 [lib]

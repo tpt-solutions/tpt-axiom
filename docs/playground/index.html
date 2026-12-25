@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>tpt-axiom playground</title>
 <style>
-  :root { color-scheme: light dark; }
+  :root { color-scheme: light dark; --a: #2b6cb0; --b: #dd6b20; --fused: #38a169; --ref: #e53e3e; --exact: #805ad5; }
   body {
     font-family: ui-sans-serif, system-ui, sans-serif;
     max-width: 60rem;
@@ -20,6 +20,7 @@
     font: inherit; padding: .35rem .5rem; border: 1px solid #8886;
     border-radius: .3rem; background: transparent; color: inherit;
   }
+  input[type=range] { width: 100%; padding: 0; border: none; accent-color: #888; }
   button { cursor: pointer; }
   textarea {
     font: ui-monospace, monospace; font-size: .78rem; width: 100%;
@@ -30,10 +31,27 @@
     background: #8881; padding: .7rem .9rem; border-radius: .4rem;
     white-space: pre-wrap; font-size: .85rem; min-height: 1.2rem;
   }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem .9rem; }
   .row { display: flex; gap: .5rem; align-items: end; flex-wrap: wrap; }
   .muted { color: #888; font-size: .85rem; }
+  .val { font-variant-numeric: tabular-nums; color: inherit; font-weight: 600; }
   code { background: #8882; padding: .05rem .3rem; border-radius: .2rem; }
+  svg.chart { width: 100%; height: auto; display: block; margin: .6rem 0; }
+  svg.chart text { font-size: 11px; fill: currentColor; }
+  svg.chart .axis { stroke: #8888; stroke-width: 1; }
+  svg.chart .grid-line { stroke: #8882; stroke-width: 1; }
+  .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .85rem; }
+  .legend span::before {
+    content: ""; display: inline-block; width: 1.1rem; height: .25rem;
+    margin-right: .35rem; vertical-align: middle; background: var(--c);
+  }
+  .pill {
+    display: inline-block; padding: .15rem .7rem; border-radius: 999px;
+    font-weight: 700; font-size: .85rem; background: #8882; min-width: 6rem; text-align: center;
+  }
+  .pill.ok { background: #38a16933; color: #2f855a; }
+  .pill.bad { background: #e53e3e33; color: #c53030; }
+  .pill.idle { color: #888; }
 </style>
 </head>
 <body>
@@ -41,8 +59,9 @@
 <p class="muted">
   Everything runs locally in your browser over the same Rust crates the
   native examples use — no prover here (the proving stacks are
-  native-only) — but proof *verification* does run in this page, over a real
-  Groth16 verifying key.
+  native-only) — but proof <em>verification</em> does run in this page, over a real
+  Groth16 verifying key. Charts are drawn in the page from the same formulas;
+  the Rust output stays beside each one as the cross-check.
 </p>
 
 <h2>Circuit inspector</h2>
@@ -62,30 +81,42 @@
 
 <h2>Minimum-variance fusion</h2>
 <p class="muted">
-  Two estimates of the same quantity: fusion is provably tighter than
-  plain addition of independent errors.
+  Two estimates of the same quantity. The fused density (green) is narrower
+  than either input: fusing two independent estimates always tightens the
+  result, and its variance is <code>va·vb / (va + vb)</code>.
 </p>
 <div class="grid">
-  <div><label for="am">A mean</label><input id="am" type="number" value="10.5" step="0.1"></div>
-  <div><label for="av">A variance</label><input id="av" type="number" value="0.04" step="0.01" min="0"></div>
-  <div><label for="bm">B mean</label><input id="bm" type="number" value="10.7" step="0.1"></div>
-  <div><label for="bv">B variance</label><input id="bv" type="number" value="0.09" step="0.01" min="0"></div>
-  <div><button id="fuse" style="align-self:end">fuse</button></div>
+  <div><label for="am">A mean <span class="val" id="am-v"></span></label><input id="am" type="range" min="8" max="13" step="0.05" value="10.5"></div>
+  <div><label for="av">A variance <span class="val" id="av-v"></span></label><input id="av" type="range" min="0.01" max="1" step="0.01" value="0.04"></div>
+  <div><label for="bm">B mean <span class="val" id="bm-v"></span></label><input id="bm" type="range" min="8" max="13" step="0.05" value="10.7"></div>
+  <div><label for="bv">B variance <span class="val" id="bv-v"></span></label><input id="bv" type="range" min="0.01" max="1" step="0.01" value="0.09"></div>
+</div>
+<svg class="chart" id="fuse-chart" viewBox="0 0 640 260" role="img" aria-label="Fusion of two Gaussian estimates"></svg>
+<div class="legend">
+  <span style="--c: var(--a)">estimate A</span>
+  <span style="--c: var(--b)">estimate B</span>
+  <span style="--c: var(--fused)">fused</span>
 </div>
 <pre id="fuse-out"></pre>
 
 <h2>Delta method vs. Monte Carlo — <code>exp(x)</code></h2>
 <p class="muted">
   First-order propagation reports <code>exp(mean)</code> and misses the
-  curvature entirely; Monte Carlo approaches the exact lognormal answer
-  <code>exp(mean + variance/2)</code>. Fixed seed, so the result is
-  reproducible.
+  curvature entirely. Monte Carlo (seeded, so reproducible) approaches the exact
+  lognormal mean <code>exp(mean + variance/2)</code>. The histogram is the
+  sampled distribution of <code>exp(x)</code>.
 </p>
 <div class="grid">
-  <div><label for="em">mean</label><input id="em" type="number" value="0"></div>
-  <div><label for="ev">variance</label><input id="ev" type="number" value="0.25" step="0.05" min="0"></div>
-  <div><label for="en">samples</label><input id="en" type="number" value="200000" step="10000" min="1000"></div>
-  <div><button id="run-exp" style="align-self:end">run</button></div>
+  <div><label for="em">mean <span class="val" id="em-v"></span></label><input id="em" type="range" min="-1" max="1" step="0.05" value="0"></div>
+  <div><label for="ev">variance <span class="val" id="ev-v"></span></label><input id="ev" type="range" min="0.01" max="1" step="0.01" value="0.25"></div>
+  <div><label for="en">samples (Rust run)</label><input id="en" type="number" value="200000" step="10000" min="1000"></div>
+  <div><button id="run-exp" style="align-self:end">run in Rust</button></div>
+</div>
+<svg class="chart" id="exp-chart" viewBox="0 0 640 260" role="img" aria-label="Histogram of exp of a Gaussian sample"></svg>
+<div class="legend">
+  <span style="--c: var(--ref)">delta method exp(m)</span>
+  <span style="--c: var(--a)">Monte Carlo mean (page)</span>
+  <span style="--c: var(--exact)">exact exp(m + v/2)</span>
 </div>
 <pre id="exp-out"></pre>
 
@@ -95,20 +126,20 @@
   over a real verifying key, run locally in this page. The shipped demo is an
   honest proof of <code>result == a * k</code> with <code>k</code> secret —
   the verifier learns only <code>a = 2</code> and <code>result = 8</code>, never
-  <code>k</code>. Change the claimed result to 9 (or corrupt the proof) and the
-  verdict flips to <code>invalid</code>: that is soundness doing its job.
+  <code>k</code>. Edit the claimed result (try 9) or corrupt the proof and the
+  verdict flips: that is soundness doing its job.
 </p>
 <div class="row">
   <button id="load-proof">load demo proof</button>
   <button id="verify-proof">verify</button>
-  <span class="muted" id="verify-verdict"></span>
+  <span class="pill idle" id="verify-verdict">not run</span>
 </div>
 <label for="vk">verifying key (hex, compressed)</label>
 <textarea id="vk" rows="3" spellcheck="false"></textarea>
 <label for="proof">proof (hex, compressed)</label>
 <textarea id="proof" rows="3" spellcheck="false"></textarea>
-<label for="publics">public inputs (comma-separated decimal i64)</label>
-<input id="publics" type="text" value="2, 8">
+<label for="publics">public inputs (comma-separated decimal i64) — edits re-verify</label>
+<input id="publics" type="text" value="2, 8" style="width:100%">
 <pre id="verify-out"></pre>
 
 <p class="muted">
@@ -128,10 +159,151 @@
   const $ = (id) => document.getElementById(id);
   const show = (id, text) => { $(id).textContent = text; };
   const num = (id) => Number($(id).value);
+  const SVG_NS = "http://www.w3.org/2000/svg";
 
+  // ---- small SVG helpers --------------------------------------------------
+  const clear = (svg) => { while (svg.firstChild) svg.removeChild(svg.firstChild); };
+  const make = (svg, tag, attrs, text) => {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    if (text !== undefined) node.textContent = text;
+    svg.appendChild(node);
+    return node;
+  };
+  const W = 640, H = 260, L = 44, R = 12, T = 14, B = 30;
+  const px = (x, x0, x1) => L + (x - x0) / (x1 - x0) * (W - L - R);
+  const py = (y, y1) => H - B - (y / y1) * (H - B - T);
+
+  // Axes with five x ticks and a y baseline.
+  const axes = (svg, x0, x1, yMax, xFormat) => {
+    make(svg, "line", { x1: L, y1: H - B, x2: W - R, y2: H - B, class: "axis" });
+    make(svg, "line", { x1: L, y1: T, x2: L, y2: H - B, class: "axis" });
+    for (let i = 0; i <= 4; i++) {
+      const x = x0 + (x1 - x0) * i / 4;
+      make(svg, "text", { x: px(x, x0, x1), y: H - B + 16, "text-anchor": "middle" }, xFormat(x));
+    }
+    make(svg, "text", { x: L - 6, y: T + 8, "text-anchor": "end" }, yMax.toFixed(2));
+  };
+
+  const gaussianPdf = (x, m, v) => Math.exp(-((x - m) ** 2) / (2 * v)) / Math.sqrt(2 * Math.PI * v);
+  const clampVar = (v) => Math.max(v, 1e-6);
+
+  // ---- Fusion ------------------------------------------------------------
+  // Minimum-variance fusion of independent Gaussians, in precision form.
+  const fuseJs = (ma, va, mb, vb) => {
+    const wa = 1 / va, wb = 1 / vb, v = 1 / (wa + wb);
+    return { mean: (ma * wa + mb * wb) * v, variance: v };
+  };
+
+  const drawFusion = () => {
+    const ma = num("am"), va = clampVar(num("av")), mb = num("bm"), vb = clampVar(num("bv"));
+    $("am-v").textContent = ma.toFixed(2); $("av-v").textContent = va.toFixed(2);
+    $("bm-v").textContent = mb.toFixed(2); $("bv-v").textContent = vb.toFixed(2);
+    const fused = fuseJs(ma, va, mb, vb);
+    const spread = 4 * Math.sqrt(Math.max(va, vb, fused.variance));
+    const x0 = Math.min(ma, mb, fused.mean) - spread, x1 = Math.max(ma, mb, fused.mean) + spread;
+    const curves = [
+      { m: ma, v: va, color: "var(--a)", width: 2 },
+      { m: mb, v: vb, color: "var(--b)", width: 2 },
+      { m: fused.mean, v: fused.variance, color: "var(--fused)", width: 3.5 },
+    ];
+    let yMax = 0;
+    for (const c of curves) yMax = Math.max(yMax, gaussianPdf(c.m, c.m, c.v));
+    const svg = $("fuse-chart");
+    clear(svg);
+    axes(svg, x0, x1, yMax, (x) => x.toFixed(2));
+    for (const c of curves) {
+      const pts = [];
+      for (let i = 0; i <= 200; i++) {
+        const x = x0 + (x1 - x0) * i / 200;
+        pts.push(`${px(x, x0, x1).toFixed(1)},${py(gaussianPdf(x, c.m, c.v), yMax).toFixed(1)}`);
+      }
+      make(svg, "polyline", { points: pts.join(" "), fill: "none", stroke: c.color, "stroke-width": c.width });
+    }
+    // Wasm cross-check: the Rust text output for the same inputs.
+    try {
+      show("fuse-out",
+        fuse_demo(ma, va, mb, vb) +
+        `\n\n(page check: fused mean ${fused.mean.toFixed(4)}, variance ${fused.variance.toFixed(6)})`);
+    } catch (e) {
+      show("fuse-out", "error: " + e);
+    }
+  };
+  for (const id of ["am", "av", "bm", "bv"]) $(id).addEventListener("input", drawFusion);
+
+  // ---- Delta method vs Monte Carlo ----------------------------------------
+  // Seeded generator (mulberry32) and Box–Muller, so the histogram is
+  // reproducible from the sliders alone.
+  const rng = (seed) => {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  const normal = (u) => Math.sqrt(-2 * Math.log(Math.max(u(), 1e-12))) * Math.cos(2 * Math.PI * u());
+
+  const drawExp = () => {
+    const m = num("em"), v = clampVar(num("ev"));
+    $("em-v").textContent = m.toFixed(2); $("ev-v").textContent = v.toFixed(2);
+    const draw = rng(20260101);
+    const n = 20000;
+    const samples = new Float64Array(n);
+    for (let i = 0; i < n; i++) samples[i] = Math.exp(m + Math.sqrt(v) * normal(draw));
+    let mcMean = 0;
+    for (const s of samples) mcMean += s;
+    mcMean /= n;
+    const sorted = Float64Array.from(samples).sort();
+    const hi = sorted[Math.floor(n * 0.995)];
+    const bins = 60, counts = new Array(bins).fill(0);
+    for (const s of samples) {
+      if (s < hi) counts[Math.min(bins - 1, Math.floor(s / hi * bins))]++;
+    }
+    const yMax = Math.max(...counts) || 1;
+    const svg = $("exp-chart");
+    clear(svg);
+    axes(svg, 0, hi, yMax, (x) => x.toFixed(1));
+    const bw = (W - L - R) / bins;
+    counts.forEach((c, i) => {
+      const h = (c / yMax) * (H - B - T);
+      make(svg, "rect", {
+        x: L + i * bw + 0.5, y: H - B - h, width: bw - 1, height: h,
+        fill: "var(--a)", "fill-opacity": 0.55,
+      });
+    });
+    const marks = [
+      { x: Math.exp(m), color: "var(--ref)", dash: "5 4" },
+      { x: mcMean, color: "var(--a)", dash: "" },
+      { x: Math.exp(m + v / 2), color: "var(--exact)", dash: "2 3" },
+    ];
+    for (const mk of marks) {
+      if (mk.x >= hi) continue;
+      make(svg, "line", {
+        x1: px(mk.x, 0, hi), x2: px(mk.x, 0, hi), y1: T, y2: H - B,
+        stroke: mk.color, "stroke-width": 2, "stroke-dasharray": mk.dash,
+      });
+    }
+    const page = `page Monte Carlo (${n} draws): mean ${mcMean.toFixed(4)}\n` +
+      `delta method exp(m) = ${Math.exp(m).toFixed(4)}\n` +
+      `exact exp(m + v/2)  = ${Math.exp(m + v / 2).toFixed(4)}`;
+    show("exp-out", page);
+  };
+  for (const id of ["em", "ev"]) $(id).addEventListener("input", drawExp);
+
+  $("run-exp").onclick = () => {
+    try {
+      show("exp-out",
+        exp_demo(num("em"), num("ev"), Math.max(1000, num("en") | 0)) +
+        "\n\n(page histogram above uses a fixed seed and 20 000 draws)");
+    } catch (e) {
+      show("exp-out", "error: " + e);
+    }
+  };
+
+  // ---- Circuit inspector --------------------------------------------------
   $("circuit-out").textContent = circuit_catalog();
-  $("load-proof").onclick();
-
   $("inspect").onclick = () => {
     const name = $("circuit").value;
     try {
@@ -141,21 +313,29 @@
     }
   };
 
-  $("fuse").onclick = () => {
-    try {
-      show("fuse-out", fuse_demo(num("am"), num("av"), num("bm"), num("bv")));
-    } catch (e) {
-      show("fuse-out", "error: " + e);
-    }
-  };
-
-  // Proof verification. The verdict element gets a class so the page shows
-  // accept/reject at a glance; the raw text stays in the pre block.
-  const verdict = (text, ok) => {
+  // ---- Proof verification ------------------------------------------------
+  // The verdict is a pill whose colour and text follow the result.
+  const verdict = (text, state) => {
     const el = $("verify-verdict");
     el.textContent = text;
-    el.style.color = ok ? "#3a3" : "#c44";
-    el.style.fontWeight = "700";
+    el.className = "pill " + state;
+  };
+
+  const runVerify = () => {
+    const t0 = performance.now();
+    try {
+      const result = groth16_verify($("vk").value, $("proof").value, $("publics").value);
+      const ms = (performance.now() - t0).toFixed(1);
+      verdict(result.toUpperCase(), result === "valid" ? "ok" : "bad");
+      show("verify-out",
+        `verdict: ${result}\npairing check: ${ms} ms\n\n` +
+        `Soundness note: the secret multiplier k never left the prover. A valid\n` +
+        `verdict says only that some k makes a*k equal the claimed result — not\n` +
+        `which k.`);
+    } catch (e) {
+      verdict("ERROR", "bad");
+      show("verify-out", "rejected as a malformed artifact (not a proof at all):\n" + e);
+    }
   };
 
   $("load-proof").onclick = () => {
@@ -163,33 +343,20 @@
     $("proof").value = demo_proof_hex();
     $("publics").value = demo_public_inputs();
     show("verify-out", demo_proof_info());
-    verdict("", true);
+    verdict("not run", "idle");
   };
+  $("verify-proof").onclick = runVerify;
+  // Editing the claim re-verifies at once: the flip from valid to invalid is
+  // the point of the demo.
+  $("publics").addEventListener("input", () => {
+    if ($("vk").value && $("proof").value) runVerify();
+  });
 
-  $("verify-proof").onclick = () => {
-    const t0 = performance.now();
-    try {
-      const result = groth16_verify($("vk").value, $("proof").value, $("publics").value);
-      const ms = (performance.now() - t0).toFixed(1);
-      verdict(result.toUpperCase(), result === "valid");
-      show("verify-out",
-        `verdict: ${result}\npairing check: ${ms} ms\n\n` +
-        `Soundness note: the secret multiplier k never left the prover. A valid\n` +
-        `verdict says only that some k makes a*k equal the claimed result — not\n` +
-        `which k.`);
-    } catch (e) {
-      verdict("ERROR", false);
-      show("verify-out", "rejected as a malformed artifact (not a proof at all):\n" + e);
-    }
-  };
-
-  $("run-exp").onclick = () => {
-    try {
-      show("exp-out", exp_demo(num("em"), num("ev"), Math.max(1000, num("en") | 0)));
-    } catch (e) {
-      show("exp-out", "error: " + e);
-    }
-  };
+  // ---- Initial render ----------------------------------------------------
+  drawFusion();
+  drawExp();
+  $("load-proof").onclick();
+  $("verify-proof").onclick();
 </script>
 </body>
 </html>
