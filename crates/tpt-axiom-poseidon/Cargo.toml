@@ -29,7 +29,7 @@ halo2 = ["dep:halo2_proofs", "dep:rand"]
 [dev-dependencies]
 # A BN254 scalar field with `ff` traits, to check the hash against published
 # test vectors (circomlib's Poseidon is over BN254).
-halo2curves = "0.7"
+halo2curves = "0.10"
 
 [package.metadata.docs.rs]
 all-features = true
